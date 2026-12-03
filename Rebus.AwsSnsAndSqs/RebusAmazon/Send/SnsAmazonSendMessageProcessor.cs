@@ -31,6 +31,11 @@
 
             var messageAttributeValues = context.GetOrNull<IDictionary<string, MessageAttributeValue>>(SnsAttributeMapperOutBoundStep.SnsAttributeKey) ?? new Dictionary<string, MessageAttributeValue>();
             
+            if (messageAttributeValues.Count > 0 && pubRequest.MessageAttributes == null)
+            {
+                pubRequest.MessageAttributes = new Dictionary<string, MessageAttributeValue>();
+            }
+
             foreach (var messageAttributeValue in messageAttributeValues)
             {
                 pubRequest.MessageAttributes.Add(messageAttributeValue.Key, messageAttributeValue.Value);

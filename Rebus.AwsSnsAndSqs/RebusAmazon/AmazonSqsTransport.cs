@@ -4,8 +4,6 @@ using System.Linq;
 using System.Net;
 using System.Threading;
 using System.Threading.Tasks;
-using Amazon.Auth.AccessControlPolicy;
-using Amazon.Auth.AccessControlPolicy.ActionIdentifiers;
 using Amazon.SimpleNotificationService;
 using Amazon.SQS;
 using Rebus.AwsSnsAndSqs.RebusAmazon.Extensions;
@@ -122,7 +120,7 @@ namespace Rebus.AwsSnsAndSqs.RebusAmazon
 
         public bool IsCentralized => true;
 
-        public async Task<string[]> GetSubscriberAddresses(string topic)
+        public async Task<IReadOnlyList<string>> GetSubscriberAddresses(string topic)
         {
             var topicArn = await m_AmazonInternalSettings.GetTopicArn(topic);
             m_log.Debug("using sns topic {0} for topic contract {1}", topicArn, topic);
@@ -132,21 +130,17 @@ namespace Rebus.AwsSnsAndSqs.RebusAmazon
         public async Task RegisterSubscriber(string topic, string subscriberAddress)
         {
             m_log.Debug("Adding sqs subscriber {0} to sns topic {1}", subscriberAddress, topic);
+            var topicArn = await m_AmazonInternalSettings.GetTopicArn(topic);
+
             using (var rebusTransactionScope = new RebusTransactionScope())
             {
-                var topicArn = await m_AmazonInternalSettings.GetTopicArn(topic, rebusTransactionScope);
-
                 var destinationQueueUrlByName = m_amazonSQSQueueContext.GetDestinationQueueUrlByName(subscriberAddress, rebusTransactionScope.TransactionContext);
 
-                var sqsInformation = m_amazonSQSQueueContext.GetSqsInformationFromUri(destinationQueueUrlByName);
+                var sqsInformation = m_amazonSQSQueueContext.GetSqsInformationFromUri(destinationQueueUrlByName, rebusTransactionScope.TransactionContext);
 
                 var snsClient = m_AmazonInternalSettings.CreateSnsClient(rebusTransactionScope.TransactionContext);
 
-                var listSubscriptionsByTopicResponse = await snsClient.ListSubscriptionsByTopicAsync(topicArn);
-
-                var subscriptions = listSubscriptionsByTopicResponse?.Subscriptions;
-
-                var subscription = subscriptions?.FirstOrDefault(s => s.SubscriptionArn == sqsInformation.Arn);
+                var subscription = await FindSubscription(snsClient, topicArn, sqsInformation.Arn);
 
                 if (subscription == null)
                 {
@@ -165,6 +159,8 @@ namespace Rebus.AwsSnsAndSqs.RebusAmazon
                 {
                     await snsClient.SetSubscriptionAttributesAsync(subscription.SubscriptionArn, "RawMessageDelivery", bool.TrueString);
                 }
+
+                await rebusTransactionScope.CompleteAsync();
             }
             m_log.Debug("Added sqs subscriber {0} to sns topic {1}", subscriberAddress, topic);
         }
@@ -172,36 +168,59 @@ namespace Rebus.AwsSnsAndSqs.RebusAmazon
         public async Task UnregisterSubscriber(string topic, string subscriberAddress)
         {
             m_log.Debug(c_removingSqsSubscriptionMessage, subscriberAddress, topic);
+            var topicArn = await m_AmazonInternalSettings.GetTopicArn(topic);
+
             using (var rebusTransactionScope = new RebusTransactionScope())
             {
-                var topicArn = await m_AmazonInternalSettings.GetTopicArn(topic, rebusTransactionScope);
+                var destinationQueueUrlByName = m_amazonSQSQueueContext.GetDestinationQueueUrlByName(subscriberAddress, rebusTransactionScope.TransactionContext);
 
-                using (var scope = new RebusTransactionScope())
+                var sqsInfo = m_amazonSQSQueueContext.GetSqsInformationFromUri(destinationQueueUrlByName, rebusTransactionScope.TransactionContext);
+
+                var snsClient = m_AmazonInternalSettings.CreateSnsClient(rebusTransactionScope.TransactionContext);
+
+                var subscription = await FindSubscription(snsClient, topicArn, sqsInfo.Arn);
+
+                if (subscription != null)
                 {
-                    var destinationQueueUrlByName = m_amazonSQSQueueContext.GetDestinationQueueUrlByName(subscriberAddress, scope.TransactionContext);
+                    var unsubscribeResponse = await snsClient.UnsubscribeAsync(subscription.SubscriptionArn);
 
-                    var sqsInfo = m_amazonSQSQueueContext.GetSqsInformationFromUri(destinationQueueUrlByName);
-
-                    var snsClient = m_AmazonInternalSettings.CreateSnsClient(rebusTransactionScope.TransactionContext);
-
-                    var listSubscriptionsByTopicResponse = await snsClient.ListSubscriptionsByTopicAsync(topicArn);
-
-                    var subscriptions = listSubscriptionsByTopicResponse?.Subscriptions;
-
-                    var subscription = subscriptions.FirstOrDefault(s => s.SubscriptionArn == sqsInfo.Arn);
-
-                    if (subscription != null)
+                    if (unsubscribeResponse.HttpStatusCode != HttpStatusCode.OK)
                     {
-                        var unsubscribeResponse = await snsClient.UnsubscribeAsync(subscription.SubscriptionArn);
-
-                        if (unsubscribeResponse.HttpStatusCode != HttpStatusCode.OK)
-                        {
-                            throw new SnsRebusException($"Error deleting subscription {subscriberAddress} on topic {topic}.", unsubscribeResponse.CreateAmazonExceptionFromResponse());
-                        }
+                        throw new SnsRebusException($"Error deleting subscription {subscriberAddress} on topic {topic}.", unsubscribeResponse.CreateAmazonExceptionFromResponse());
                     }
                 }
+
+                await rebusTransactionScope.CompleteAsync();
             }
             m_log.Debug("Removed sqs subscriber {0} to sns topic {1}", subscriberAddress, topic);
+        }
+
+        /// <summary>
+        ///     Finds the SQS subscription of <paramref name="queueArn"/> on <paramref name="topicArn"/>, following pagination.
+        ///     A subscription's endpoint is the queue ARN (its SubscriptionArn is a different, generated ARN).
+        /// </summary>
+        private static async Task<Subscription> FindSubscription(IAmazonSimpleNotificationService snsClient, string topicArn, string queueArn)
+        {
+            string nextToken = null;
+
+            do
+            {
+                var response = await snsClient.ListSubscriptionsByTopicAsync(new ListSubscriptionsByTopicRequest(topicArn) { NextToken = nextToken });
+
+                var subscription = response?.Subscriptions?.FirstOrDefault(s =>
+                    string.Equals(s.Protocol, "sqs", StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(s.Endpoint, queueArn, StringComparison.Ordinal));
+
+                if (subscription != null)
+                {
+                    return subscription;
+                }
+
+                nextToken = response?.NextToken;
+            }
+            while (string.IsNullOrEmpty(nextToken) == false);
+
+            return null;
         }
 
         public void Purge()

@@ -14,7 +14,6 @@ using Rebus.Tests.Contracts.Extensions;
 
 namespace Rebus.AwsSnsAndSqsTests
 {
-#if NET45 || NETSTANDARD2_0
     [TestFixture]
     [Category("snsAndSqsPubSub")]
     public class SnsAndSqsPubSubTestForAtributeBasedRouting : FixtureBase
@@ -84,11 +83,10 @@ namespace Rebus.AwsSnsAndSqsTests
         [Test]
         public async Task PubSubTest_AtributeBasedRouting_BadTopicName()
         {
-            Assert.ThrowsAsync<ArgumentException>(async () => { await _publisher.Bus.Publish(new ToLongTopic()); });
-            Assert.ThrowsAsync<ArgumentException>(async () => { await _publisher.Bus.Publish(new NullTopic()); });
-            Assert.ThrowsAsync<ArgumentException>(async () => { await _publisher.Bus.Publish(new ToShortTopic()); });
-            Assert.ThrowsAsync<ArgumentException>(async () => { await _publisher.Bus.Publish(new BadTopic()); });
+            await Assert.ThrowsAsync<ArgumentException>(async () => { await _publisher.Bus.Publish(new ToLongTopic()); });
+            await Assert.ThrowsAsync<ArgumentException>(async () => { await _publisher.Bus.Publish(new NullTopic()); });
+            await Assert.ThrowsAsync<ArgumentException>(async () => { await _publisher.Bus.Publish(new ToShortTopic()); });
+            await Assert.ThrowsAsync<ArgumentException>(async () => { await _publisher.Bus.Publish(new BadTopic()); });
         }
     }
-#endif
 }

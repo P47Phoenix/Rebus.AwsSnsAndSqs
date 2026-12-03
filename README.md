@@ -72,18 +72,29 @@ For more information on rebus there are lots of examples in the wild.
 
 ## Target frameworks
 
-Package version | Rebus | Frameworks
---------------- | ----- | ----------
-7.x             | 8.x   | netstandard2.0, net8.0
-6.x             | 6.x   | net452, netstandard2.0
+Package version | Rebus | AWS SDK | Frameworks
+--------------- | ----- | ------- | ----------
+8.x             | 8.x   | 4.x     | netstandard2.0, net8.0
+7.x             | 8.x   | 3.7     | netstandard2.0, net8.0
+6.x             | 6.x   | 3.3     | net452, netstandard2.0
 
 Everything, including attribute based topics, works on every target framework.
 
+## Upgrading from 7.x
+
+8.0 moves to the AWS SDK for .NET v4. The transport's own behaviour and wire format are unchanged.
+
+* **AWSSDK 4.x is required**, so every other AWSSDK.* package in your app must move to v4 too. See AWS' [v4 migration guide](https://docs.aws.amazon.com/sdk-for-net/v4/developer-guide/net-dg-v4.html).
+* AWS SDK types in this package's API (`AWSCredentials`, `AmazonSQSConfig`, `AmazonSimpleNotificationServiceConfig`) now come from v4. Recompile custom `IAmazonCredentialsFactory` implementations.
+* `FailbackAmazonCredentialsFactory` uses `DefaultAWSCredentialsIdentityResolver` (v4's replacement for `FallbackCredentialsFactory`). It resolves credentials the same way.
+* The SQS queue policy for SNS subscriptions is now built without the removed `Amazon.Auth.AccessControlPolicy` classes. It grants the same permission, and statements written by earlier versions are recognised, so they are not duplicated.
+* The transport does not set `AWSConfigs.InitializeCollections`; that global stays your choice.
+
 ## Upgrading from 6.x
 
-7.x targets Rebus 8 (CI publishes `7.0.<build number>`). Most applications only need to bump the package, but check these:
+7.x and 8.x target Rebus 8 (CI publishes `8.0.<build number>`). Upgrading from 6.x straight to 8.x, apply these notes and the 7.x ones above. Most applications only need to bump the package, but check these:
 
-* **AWSSDK 3.7 is required.** AWSSDK.Core is shared by every AWS package, so any other AWSSDK.* packages in your app (S3, DynamoDB, ...) must move to 3.7 as well.
+* **AWSSDK 3.7 (7.x) or 4.x (8.x) is required.** AWSSDK.Core is shared by every AWS package, so any other AWSSDK.* packages in your app (S3, DynamoDB, ...) must move to the same major version.
 * **net452 is no longer supported.** Use 6.x on .NET Framework 4.5.x, or move to .NET Framework 4.6.2+ / .NET 8 (both consume the netstandard2.0 build).
 * **Rebus 7+ defaults to System.Text.Json.** The transport envelope on SQS/SNS (`{"headers":{...},"body":"<base64>"}`) and the SNS message attributes are unchanged, but the *message body* is written by the bus serializer. 7.x buses read messages from 6.x services with either serializer. 7.x buses that **send or publish to 6.x services** must keep using Newtonsoft, because Rebus 6 deserializes with Newtonsoft and full type information (built into Rebus 8, no extra package):
   ```csharp

@@ -1,4 +1,5 @@
 ﻿using Amazon.Runtime;
+using Amazon.Runtime.Credentials;
 
 namespace Rebus.AwsSnsAndSqs
 {
@@ -6,7 +7,7 @@ namespace Rebus.AwsSnsAndSqs
     {
         public AWSCredentials Create()
         {
-            return FallbackCredentialsFactory.GetCredentials();
+            return DefaultAWSCredentialsIdentityResolver.GetCredentials();
         }
     }
 }

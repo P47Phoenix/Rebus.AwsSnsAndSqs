@@ -85,7 +85,7 @@
                     var request = new SendMessageBatchRequest(destinationUrl, batchToSend);
                     var response = await client.SendMessageBatchAsync(request);
 
-                    if (response.Failed.Count == 0)
+                    if (response.Failed == null || response.Failed.Count == 0)
                     {
                         continue;
                     }

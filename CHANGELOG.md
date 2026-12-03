@@ -1,4 +1,11 @@
-﻿# 7.0.x
+﻿# 8.0.x
+
+* AWS SDK for .NET v4 (AWSSDK.Core 4.1, SQS 4.1, SNS 4.1). Major version bump because SDK types are part of the public API.
+* SQS queue policy built without the removed `Amazon.Auth.AccessControlPolicy` classes; recognizes statements written by earlier versions.
+* `FailbackAmazonCredentialsFactory` uses `DefaultAWSCredentialsIdentityResolver`.
+* Guards for SDK v4's null collections (no reliance on the global `AWSConfigs.InitializeCollections`).
+
+# 7.0.x
 
 * Targets Rebus 8.11 (netstandard2.0, net8.0). net452 dropped.
 * AWSSDK 3.7.

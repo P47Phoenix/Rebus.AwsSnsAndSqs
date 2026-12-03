@@ -4,8 +4,6 @@ using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
-using Amazon.Auth.AccessControlPolicy;
-using Amazon.Auth.AccessControlPolicy.ActionIdentifiers;
 using Amazon.SimpleNotificationService;
 using Amazon.SimpleNotificationService.Model;
 using Amazon.SQS;
@@ -109,43 +107,19 @@ namespace Rebus.AwsSnsAndSqs.RebusAmazon.Extensions
 
             var attributes = await sqsClient.GetAttributesAsync(destinationQueueUrlByName);
 
-            var policyKey = "Policy";
+            string existingPolicy = null;
+            attributes?.TryGetValue("Policy", out existingPolicy);
 
-            var statement = new Statement(Statement.StatementEffect.Allow).WithPrincipals(Principal.AllUsers).WithResources(new Resource(sqsInformation.Arn)).WithConditions(ConditionFactory.NewSourceArnCondition(topicArn)).WithActionIdentifiers(SQSActionIdentifiers.SendMessage);
+            var newPolicy = SqsQueuePolicy.AddTopicPermission(existingPolicy, sqsInformation.Arn, topicArn);
 
-            Policy sqsPolicy;
-
-            var setPolicy = false;
-
-            if (attributes.ContainsKey(policyKey))
+            if (newPolicy == null)
             {
-                logger.Debug($"Updating existing policy on sqs queue {0} for topic {1}", sqsInformation.Url, topicArn);
-                var policyString = attributes[policyKey];
-
-                attributes = new Dictionary<string, string>();
-
-                sqsPolicy = Policy.FromJson(policyString);
-
-                if (sqsPolicy.CheckIfStatementExists(statement) == false)
-                {
-                    sqsPolicy = sqsPolicy.WithStatements(statement);
-                    attributes.Add(policyKey, sqsPolicy.ToJson());
-                    setPolicy = true;
-                }
-            }
-            else
-            {
-                logger.Debug($"Creating policy on sqs queue {0} for topic {1}", sqsInformation.Url, topicArn);
-                attributes = new Dictionary<string, string>();
-                sqsPolicy = new Policy().WithStatements(statement);
-                attributes.Add(policyKey, sqsPolicy.ToJson());
-                setPolicy = true;
+                return;
             }
 
-            if (setPolicy)
-            {
-                await sqsClient.SetAttributesAsync(sqsInformation.Url, attributes);
-            }
+            logger.Debug("Setting policy on sqs queue {0} for topic {1}", sqsInformation.Url, topicArn);
+
+            await sqsClient.SetAttributesAsync(sqsInformation.Url, new Dictionary<string, string> { { "Policy", newPolicy } });
         }
     }
 }

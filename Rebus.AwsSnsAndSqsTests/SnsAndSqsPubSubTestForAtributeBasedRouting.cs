@@ -18,9 +18,9 @@ namespace Rebus.AwsSnsAndSqsTests
     [Category("snsAndSqsPubSub")]
     public class SnsAndSqsPubSubTestForAtributeBasedRouting : FixtureBase
     {
-        private readonly string _publisherQueueName = TestConfig.GetName("publisher");
-        private readonly string _subscriber1QueueName = TestConfig.GetName("sub1");
-        private readonly string _subscriber2QueueName = TestConfig.GetName("sub2");
+        private readonly string _publisherQueueName = TestConfig.GetName("attr-publisher");
+        private readonly string _subscriber1QueueName = TestConfig.GetName("attr-sub1");
+        private readonly string _subscriber2QueueName = TestConfig.GetName("attr-sub2");
         private BuiltinHandlerActivator _publisher;
 
         protected override void SetUp()

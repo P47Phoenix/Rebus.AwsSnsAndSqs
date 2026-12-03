@@ -20,7 +20,7 @@ namespace Rebus.AwsSnsAndSqsPerformanceTest
             {
                 Logger.Logger = new LoggerConfiguration()
                     .Enrich.WithRebusCorrelationId("Test-Run")
-                     .WriteTo.RollingFile("logs-{date}.txt")
+                     .WriteTo.File("logs-.txt", rollingInterval: RollingInterval.Day)
                      .CreateLogger();
                 var markDownPage = new MarkDownPage();
 

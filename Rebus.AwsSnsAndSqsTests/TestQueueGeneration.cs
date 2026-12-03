@@ -1,33 +1,30 @@
 ﻿using System;
 using System.Net;
 using System.Threading.Tasks;
-using Amazon.Runtime;
-using Amazon.SQS;
 using Amazon.SQS.Model;
 using NUnit.Framework;
 
 namespace Rebus.AwsSnsAndSqsTests
 {
-    using Amazon;
-    using AwsSnsAndSqs;
-
     [TestFixture]
     public class TestQueueGeneration
     {
         [Test]
         public async Task Run()
         {
-
-            var config = new AmazonSQSConfig { RegionEndpoint = RegionEndpoint.USWest2 };
-
-            using (var client = new AmazonSQSClient(new FailbackAmazonCredentialsFactory().Create(), config))
+            using (var sqs = new SqsTestClient())
             {
-                var queueName = "test1";
-                var response = await client.CreateQueueAsync(new CreateQueueRequest(queueName));
+                // unique per run so parallel CI runs / accounts never collide; deleted afterwards
+                var queueName = $"rebus-queue-generation-{Guid.NewGuid():N}";
+                var response = await sqs.Client.CreateQueueAsync(new CreateQueueRequest(queueName));
 
-                if (response.HttpStatusCode != HttpStatusCode.OK)
+                try
                 {
-                    throw new Exception($"Could not create queue '{queueName}' - got HTTP {response.HttpStatusCode}");
+                    Assert.That(response.HttpStatusCode, Is.EqualTo(HttpStatusCode.OK), $"Could not create queue '{queueName}'");
+                }
+                finally
+                {
+                    await sqs.Client.DeleteQueueAsync(response.QueueUrl);
                 }
             }
         }

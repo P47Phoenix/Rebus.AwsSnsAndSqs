@@ -1,4 +1,4 @@
-# Full example
+﻿# Full example
 [Source](https://ghe.coxautoinc.com/Mike-Connelly/Rebus.AwsSnsAndSqs/blob/master/RebusSnsSqsExample/MessangerConsole/Program.cs)
 ```csharp
 using System;
@@ -18,7 +18,7 @@ namespace MessangerConsole
         static async Task Main(string[] args)
         {
             Log.Logger = new LoggerConfiguration()
-                .WriteTo.RollingFile("log-.txt")
+                .WriteTo.File("log-.txt", rollingInterval: RollingInterval.Day)
                 .CreateLogger();
             var queueName = $"{Environment.MachineName}_{Process.GetCurrentProcess().Id}".ToLowerInvariant();
 

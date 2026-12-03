@@ -1,46 +1,27 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <OutputType>Library</OutputType>
-    <AppDesignerFolder>Properties</AppDesignerFolder>
-    <TargetFrameworks>net452;netstandard2.0</TargetFrameworks>
-    <License>https://ghe.coxautoinc.com/CoxAuto/Rebus.AwsSnsAndSqs/blob/master/LICENSE.md</License>
-    <PackageProjectUrl>https://ghe.coxautoinc.com/CoxAuto/Rebus.AwsSnsAndSqs</PackageProjectUrl>
-    <RepositoryUrl>https://ghe.coxautoinc.com/CoxAuto/Rebus.AwsSnsAndSqs</RepositoryUrl>
-    <RepositoryType>git</RepositoryType>
-    <PackageTags>Rebus sns sqs messaging pubsub innersource</PackageTags>
-    <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
+    <TargetFrameworks>netstandard2.0;net8.0</TargetFrameworks>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>Rebus.NewRelicApi</RootNamespace>
+    <AssemblyName>Rebus.NewRelicApi</AssemblyName>
     <Configurations>Debug;Release;RelaseBuildLoadTest</Configurations>
-    <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
-    <Version>5.0.0.0</Version>
-    <AssemblyVersion>5.0.*</AssemblyVersion>
-    <Deterministic>False</Deterministic>
+    <Version>7.0.0</Version>
+    <Description>Rebus incoming pipeline step that reports message handling to New Relic.</Description>
+    <PackageProjectUrl>https://github.com/P47Phoenix/Rebus.AwsSnsAndSqs</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/P47Phoenix/Rebus.AwsSnsAndSqs</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageTags>Rebus newrelic</PackageTags>
+    <PackageLicenseFile>LICENSE.md</PackageLicenseFile>
   </PropertyGroup>
 
-  <ItemGroup Condition="'$(TargetFramework)' == 'net45'">
-    <PackageReference Include="NewRelic.Agent.Api">
-      <Version>8.14.222</Version>
-    </PackageReference>
-    <PackageReference Include="Rebus">
-      <Version>5.2.1</Version>
-    </PackageReference>
-  </ItemGroup>
-
-  <ItemGroup Condition="'$(TargetFramework)' == 'netstandard2.0'">
-    <PackageReference Include="NewRelic.Agent.Api">
-      <Version>8.14.222</Version>
-    </PackageReference>
-    <PackageReference Include="Rebus">
-      <Version>5.2.1</Version>
-    </PackageReference>
+  <ItemGroup>
+    <None Include="..\LICENSE.md" Pack="true" PackagePath="" />
   </ItemGroup>
 
   <ItemGroup>
-    <Folder Include="Properties\" />
+    <PackageReference Include="NewRelic.Agent.Api" Version="10.58.0" />
+    <PackageReference Include="Rebus" Version="8.11.0" />
   </ItemGroup>
 
-  <ItemGroup>
-    <PackageReference Include="NewRelic.Agent.Api" Version="8.23.107" />
-    <PackageReference Include="Rebus" Version="5.4.1" />
-  </ItemGroup>
 </Project>

@@ -1,4 +1,4 @@
-[![CodeFactor](https://www.codefactor.io/repository/github/p47phoenix/rebus.awssnsandsqs/badge)](https://www.codefactor.io/repository/github/p47phoenix/rebus.awssnsandsqs)
+﻿[![CodeFactor](https://www.codefactor.io/repository/github/p47phoenix/rebus.awssnsandsqs/badge)](https://www.codefactor.io/repository/github/p47phoenix/rebus.awssnsandsqs)
 [![.NET](https://github.com/P47Phoenix/Rebus.AwsSnsAndSqs/actions/workflows/dotnet.yml/badge.svg?branch=master)](https://github.com/P47Phoenix/Rebus.AwsSnsAndSqs/actions/workflows/dotnet.yml)
 
 # Rebus.AwsSnsAndSqs
@@ -9,7 +9,7 @@ This provider is port of the existing sqs provider located [here](https://github
 
 * Get rebus
 ```batch
-Install-Package Rebus.AwsSnsAndSqs -Source http://proget.homenet.local/nuget/VINSolutions/
+dotnet add package Rebus.AwsSnsAndSqs
 ```
 * Some aws creds. See [this](https://aws.amazon.com/blogs/developer/referencing-credentials-using-profiles/) for how to set that up.
 * Create a bus
@@ -26,7 +26,7 @@ using(var workHandlerActivator = new BuiltinHandlerActivator())
     var queueName = Environment.MachineName;
     var worker = Configure
         .With(workHandlerActivator)
-        .Logging(configurer => configurer.ColoredConsole())
+        .Logging(configurer => configurer.Console())
         .Transport(t =>
         {
             // set the worker queue name
@@ -70,13 +70,44 @@ For more information on rebus there are lots of examples in the wild.
 * [Search for others](https://github.com/rebus-org)
 * [The rebus wiki](https://github.com/rebus-org/Rebus/wiki)
 
-## Target Framworks
+## Target frameworks
 
-Framwork       | What works
--------------- | ----------
-netstandard1.3 | Everything exept attribute based topics
-netstandard2.0 | Everything
-net45          | Everything
+Package version | Rebus | Frameworks
+--------------- | ----- | ----------
+7.x             | 8.x   | netstandard2.0, net8.0
+6.x             | 6.x   | net452, netstandard2.0
+
+Everything, including attribute based topics, works on every target framework.
+
+## Upgrading from 6.x
+
+7.0 targets Rebus 8. Most applications only need to bump the package, but check these:
+
+* **net452 is no longer supported.** Use 6.x on .NET Framework 4.5.x, or move to .NET Framework 4.6.2+ / .NET 8 (both consume the netstandard2.0 build).
+* **Rebus 7+ defaults to System.Text.Json.** The transport envelope on SQS/SNS (`{"headers":{...},"body":"<base64>"}`) and the SNS message attributes are unchanged, but the *message body* is written by the bus serializer. If 6.x and 7.x services exchange messages, configure the 7.x buses to keep using Newtonsoft (built into Rebus 8, no extra package):
+  ```csharp
+  using Rebus.Serialization.Json;
+
+  Configure.With(activator)
+      .Transport(t => t.UseAmazonSnsAndSqs(workerQueueAddress: queueName))
+      .Serialization(s => s.UseNewtonsoftJson())
+      .Start();
+  ```
+  Once every service is on 7.x you can drop this and use the System.Text.Json default.
+* **Delivery count:** SQS' `ApproximateReceiveCount` is exposed as the `rbs2-delivery-count` header, so Rebus' retry counting survives restarts and works across instances.
+* **Failed handlers** make the message visible again immediately (Rebus 8 NACK), as in 6.x.
+* `ISubscriptionStorage.GetSubscriberAddresses` returns `IReadOnlyList<string>` and `IErrorHandler.HandlePoisonMessage` takes an `ExceptionInfo`, following Rebus 8. This only matters if you call or implement them yourself.
+
+## Custom endpoints (LocalStack, VPC endpoints, ...)
+
+The AWS SDK reads `AWS_ENDPOINT_URL` (or `AWS_ENDPOINT_URL_SQS` / `AWS_ENDPOINT_URL_SNS`), so setting that environment variable points the transport at another endpoint without code changes. You can also pass your own configs:
+
+```csharp
+t.UseAmazonSnsAndSqs(
+    amazonSqsConfig: new AmazonSQSConfig { ServiceURL = "http://localhost:4566" },
+    amazonSimpleNotificationServiceConfig: new AmazonSimpleNotificationServiceConfig { ServiceURL = "http://localhost:4566" },
+    workerQueueAddress: queueName);
+```
 
 
 ## Contract based pubsub

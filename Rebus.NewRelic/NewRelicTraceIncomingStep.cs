@@ -20,9 +20,11 @@
             const string transactionName = nameof(transactionName);
             NewRelic.SetTransactionName(transactionName, $"{messagesTypeName}");
 
+            var transaction = NewRelic.GetAgent().CurrentTransaction;
+
             foreach (var messageContextHeader in messageContext.Headers)
             {
-                NewRelic.AddCustomParameter(messageContextHeader.Key, messageContextHeader.Value);
+                transaction.AddCustomAttribute(messageContextHeader.Key, messageContextHeader.Value);
             }
 
             Stopwatch stopwatch = Stopwatch.StartNew();

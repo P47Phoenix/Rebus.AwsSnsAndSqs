@@ -19,7 +19,6 @@
     <PackageReference Include="NUnit" Version="5.0.0" />
     <PackageReference Include="NUnit3TestAdapter" Version="6.4.0" />
     <PackageReference Include="Rebus" Version="8.11.0" />
-    <PackageReference Include="Rebus.NewtonsoftJson" Version="3.1.5" />
     <PackageReference Include="Rebus.Tests.Contracts" Version="8.11.1" />
   </ItemGroup>
 

@@ -18,8 +18,9 @@ namespace Rebus.AwsSnsAndSqsTests
     [TestFixture]
     public class AlternativeTimeoutManager : FixtureBase
     {
-        private const string QueueName = "alt-timeout-man-1";
-        private const string TimeoutManagerQueueName = "alt-timeout-man-2";
+        // per-test queue names: an abandoned long-poll from the previous test's bus can swallow messages on a shared queue
+        private static string QueueName => $"alt-timeout-{TestContext.CurrentContext.Test.MethodName}";
+        private static string TimeoutManagerQueueName => $"alt-timeout-tm-{TestContext.CurrentContext.Test.MethodName}";
 
         private BuiltinHandlerActivator _activator;
 

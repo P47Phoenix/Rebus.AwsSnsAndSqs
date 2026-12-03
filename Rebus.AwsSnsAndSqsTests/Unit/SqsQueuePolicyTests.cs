@@ -1,4 +1,4 @@
-using System.Linq;
+﻿using System.Linq;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using Rebus.AwsSnsAndSqs.RebusAmazon;
@@ -66,12 +66,38 @@ namespace Rebus.AwsSnsAndSqsTests.Unit
             Assert.That(SqsQueuePolicy.AddTopicPermission(single, QueueArn, TopicArn), Is.Null);
         }
 
+        [TestCase("{\"Effect\":\"Allow\",\"Principal\":{\"AWS\":\"arn:aws:iam::123456789012:root\"},\"Action\":\"sqs:SendMessage\",\"Resource\":\"" + QueueArn + "\",\"Condition\":{\"ArnLike\":{\"aws:SourceArn\":\"" + TopicArn + "\"}}}", TestName = "Specific account principal does not let SNS deliver")]
+        [TestCase("{\"Effect\":\"Allow\",\"Principal\":\"*\",\"Action\":\"sqs:SendMessage\",\"Resource\":\"" + QueueArn + "\",\"Condition\":{\"ArnNotLike\":{\"aws:SourceArn\":\"" + TopicArn + "\"}}}", TestName = "Negated condition operator")]
+        [TestCase("{\"Effect\":\"Allow\",\"Principal\":\"*\",\"Action\":\"sqs:SendMessage\",\"NotResource\":\"" + QueueArn + "\",\"Condition\":{\"ArnLike\":{\"aws:SourceArn\":\"" + TopicArn + "\"}}}", TestName = "NotResource")]
+        [TestCase("{\"Effect\":\"Allow\",\"Principal\":\"*\",\"NotAction\":\"sqs:DeleteQueue\",\"Resource\":\"" + QueueArn + "\",\"Condition\":{\"ArnLike\":{\"aws:SourceArn\":\"" + TopicArn + "\"}}}", TestName = "NotAction")]
+        [TestCase("{\"Effect\":\"Allow\",\"Action\":\"sqs:SendMessage\",\"Resource\":\"" + QueueArn + "\",\"Condition\":{\"ArnLike\":{\"aws:SourceArn\":\"" + TopicArn + "\"}}}", TestName = "Missing principal")]
+        public void DoesNotTreatStatementsThatBlockSnsAsPermission(string statementJson)
+        {
+            Assert.That(SqsQueuePolicy.AllowsTopic(JObject.Parse(statementJson), QueueArn, TopicArn), Is.False);
+        }
+
+        [Test]
+        public void AcceptsSnsServicePrincipal()
+        {
+            var statement = JObject.Parse("{\"Effect\":\"Allow\",\"Principal\":{\"Service\":\"sns.amazonaws.com\"},\"Action\":\"sqs:SendMessage\",\"Resource\":\"" + QueueArn + "\",\"Condition\":{\"ArnEquals\":{\"aws:SourceArn\":\"" + TopicArn + "\"}}}");
+
+            Assert.That(SqsQueuePolicy.AllowsTopic(statement, QueueArn, TopicArn), Is.True);
+        }
+
+        [Test]
+        public void MalformedExistingPolicyThrowsWithContext()
+        {
+            var exception = Assert.Throws<Rebus.Exceptions.RebusApplicationException>(() => SqsQueuePolicy.AddTopicPermission("{not json", QueueArn, TopicArn));
+
+            Assert.That(exception.Message, Does.Contain(QueueArn));
+        }
+
         [TestCase("Deny", "sqs:SendMessage", QueueArn)]
         [TestCase("Allow", "sqs:ReceiveMessage", QueueArn)]
         [TestCase("Allow", "sqs:SendMessage", "arn:aws:sqs:us-west-2:123456789012:another-queue")]
         public void DoesNotTreatNonMatchingStatementsAsPermission(string effect, string action, string resource)
         {
-            var statement = JObject.Parse("{\"Effect\":\"" + effect + "\",\"Action\":\"" + action + "\",\"Resource\":\"" + resource + "\",\"Condition\":{\"ArnLike\":{\"aws:SourceArn\":\"" + TopicArn + "\"}}}");
+            var statement = JObject.Parse("{\"Effect\":\"" + effect + "\",\"Principal\":\"*\",\"Action\":\"" + action + "\",\"Resource\":\"" + resource + "\",\"Condition\":{\"ArnLike\":{\"aws:SourceArn\":\"" + TopicArn + "\"}}}");
 
             Assert.That(SqsQueuePolicy.AllowsTopic(statement, QueueArn, TopicArn), Is.False);
         }

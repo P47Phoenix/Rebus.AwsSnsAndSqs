@@ -85,8 +85,9 @@ Everything, including attribute based topics, works on every target framework.
 8.0 moves to the AWS SDK for .NET v4. The transport's own behaviour and wire format are unchanged.
 
 * **AWSSDK 4.x is required**, so every other AWSSDK.* package in your app must move to v4 too. See AWS' [v4 migration guide](https://docs.aws.amazon.com/sdk-for-net/v4/developer-guide/net-dg-v4.html).
-* AWS SDK types in this package's API (`AWSCredentials`, `AmazonSQSConfig`, `AmazonSimpleNotificationServiceConfig`) now come from v4. Recompile custom `IAmazonCredentialsFactory` implementations.
-* `FailbackAmazonCredentialsFactory` uses `DefaultAWSCredentialsIdentityResolver` (v4's replacement for `FallbackCredentialsFactory`). It resolves credentials the same way.
+* All AWS SDK types in this package's API now come from v4: `AWSCredentials`, `AmazonSQSConfig`, `AmazonSimpleNotificationServiceConfig`, SNS `MessageAttributeValue` (`SnsAttributeMapperBuilder`, `ISnsAttributeMapper`) and the clients/messages exposed by public extensions. Recompile code that implements `IAmazonCredentialsFactory` or maps SNS attributes.
+* `FailbackAmazonCredentialsFactory` uses `DefaultAWSCredentialsIdentityResolver`, v4's default credential chain (the replacement for `FallbackCredentialsFactory`). The chain differs slightly at the edges (e.g. app.config `AWSProfileName`, SSO/web identity order); see the AWS migration guide.
+* AWSSDK.Core 4.1 depends on System.IO.Hashing 11, which prints a "doesn't support net8.0" NuGet warning on net8.0 builds. It comes from the AWS SDK and does not affect this transport.
 * The SQS queue policy for SNS subscriptions is now built without the removed `Amazon.Auth.AccessControlPolicy` classes. It grants the same permission, and statements written by earlier versions are recognised, so they are not duplicated.
 * The transport does not set `AWSConfigs.InitializeCollections`; that global stays your choice.
 

@@ -105,6 +105,8 @@ namespace Rebus.AwsSnsAndSqs.RebusAmazon.Extensions
 
             var sqsClient = amazonInternalSettings.CreateSqsClient(transactionContext);
 
+            // read-modify-write: two subscriptions added to the same queue at the same moment can race and one statement
+            // can be lost; subscribing again (e.g. on the next start) repairs it, since every subscribe re-checks the policy
             var attributes = await sqsClient.GetAttributesAsync(destinationQueueUrlByName);
 
             string existingPolicy = null;

@@ -37,7 +37,7 @@
             {
                 var sendMessageBatchRequestEntries = new ConcurrentQueue<AmazonOutgoingMessage>();
 
-                context.OnCommitted((ITransactionContext ctx) => SendOutgoingMessages(sendMessageBatchRequestEntries, context));
+                context.OnCommit(ctx => SendOutgoingMessages(sendMessageBatchRequestEntries, ctx));
 
                 return sendMessageBatchRequestEntries;
             });

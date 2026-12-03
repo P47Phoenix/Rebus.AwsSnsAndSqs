@@ -58,13 +58,13 @@
             {
                 MaxNumberOfMessages = 1,
                 WaitTimeSeconds = m_amazonInternalSettings.AmazonSnsAndSqsTransportOptions.ReceiveWaitTimeSeconds,
-                AttributeNames = new List<string>(new[] { "All" }),
+                MessageSystemAttributeNames = new List<string>(new[] { "All" }),
                 MessageAttributeNames = new List<string>(new[] { "All" })
             };
 
             var response = await client.ReceiveMessageAsync(request, cancellationToken);
 
-            if (response.Messages.Any() == false)
+            if (response.Messages == null || response.Messages.Any() == false)
             {
                 return null;
             }
@@ -73,18 +73,35 @@
 
             var renewalTask = CreateRenewalTaskForMessage(sqsMessage, queueUrl, client);
 
-            context.OnCompleted((ITransactionContext ctx) =>
+            // set when the message has already been settled inline (e.g. expired and deleted), so the
+            // ack/nack callbacks must not touch the (now invalid) receipt handle again
+            var settled = false;
+
+            context.OnAck(async _ =>
             {
                 renewalTask.Dispose();
-                // if we get this far, we don't want to pass on the cancellation token
-                // ReSharper disable once MethodSupportsCancellation
-                return client.DeleteMessageAsync(new DeleteMessageRequest(queueUrl, sqsMessage.ReceiptHandle));
+
+                if (settled)
+                {
+                    return;
+                }
+
+                // the work is done at this point, so never pass on the receive cancellation token
+                await client.DeleteMessageAsync(new DeleteMessageRequest(queueUrl, sqsMessage.ReceiptHandle), CancellationToken.None);
             });
 
-            context.OnAborted((ITransactionContext ctx) =>
+            context.OnNack(async _ =>
             {
                 renewalTask.Dispose();
-                Task.Run(() => client.ChangeMessageVisibilityAsync(queueUrl, sqsMessage.ReceiptHandle, 0, cancellationToken), cancellationToken).Wait(cancellationToken);
+
+                if (settled)
+                {
+                    return;
+                }
+
+                // the receive token may already be cancelled (e.g. on shutdown); we still want the message
+                // to become visible to other consumers immediately instead of waiting for the visibility timeout
+                await client.ChangeMessageVisibilityAsync(queueUrl, sqsMessage.ReceiptHandle, 0, CancellationToken.None);
             });
 
             IAmazonMessageProcessor amazonMessageProcessor = _amazonMessageProcessorFactory.Create(sqsMessage);
@@ -93,14 +110,38 @@
 
             if (transportMessage.MessageIsExpired(_rebusTime, sqsMessage))
             {
+                settled = true;
                 // if the message is expired , we don't want to pass on the cancellation token
-                // ReSharper disable once MethodSupportsCancellation
-                await client.DeleteMessageAsync(new DeleteMessageRequest(queueUrl, sqsMessage.ReceiptHandle));
+                await client.DeleteMessageAsync(new DeleteMessageRequest(queueUrl, sqsMessage.ReceiptHandle), CancellationToken.None);
                 return null;
             }
 
+            AddNativeDeliveryCount(transportMessage, sqsMessage);
+
             renewalTask.Start();
             return transportMessage;
+        }
+
+        /// <summary>
+        /// Maps SQS' ApproximateReceiveCount system attribute to Rebus' delivery count header, so that Rebus can
+        /// use the broker's count instead of tracking failures in memory.
+        /// </summary>
+        internal static void AddNativeDeliveryCount(TransportMessage transportMessage, Message sqsMessage)
+        {
+            if (sqsMessage.Attributes == null)
+            {
+                return;
+            }
+
+            if (sqsMessage.Attributes.TryGetValue("ApproximateReceiveCount", out var receiveCount) == false)
+            {
+                return;
+            }
+
+            if (int.TryParse(receiveCount, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var count) && count > 0)
+            {
+                transportMessage.Headers[Headers.DeliveryCount] = count.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            }
         }
 
         private IAsyncTask CreateRenewalTaskForMessage(Message message, string queueUrl, IAmazonSQS client)

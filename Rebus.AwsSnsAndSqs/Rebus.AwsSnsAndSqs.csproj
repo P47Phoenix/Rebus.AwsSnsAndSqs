@@ -1,81 +1,60 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <OutputType>Library</OutputType>
-    <AppDesignerFolder>Properties</AppDesignerFolder>
+    <TargetFrameworks>netstandard2.0;net8.0</TargetFrameworks>
+    <LangVersion>latest</LangVersion>
     <RootNamespace>Rebus.AwsSnsAndSqs</RootNamespace>
     <AssemblyName>Rebus.AwsSnsAndSqs</AssemblyName>
-    <TargetFrameworks>net452;netstandard2.0</TargetFrameworks>
-    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
-    <license>https://ghe.coxautoinc.com/CoxAuto/Rebus.AwsSnsAndSqs/blob/master/LICENSE.md</license>
+    <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
+    <Configurations>Debug;Release;RelaseBuildLoadTest</Configurations>
+
+    <!-- Single version source; CI overrides PackageVersion/Version via build.cake -->
+    <Version>7.0.0</Version>
+
+    <PackageId>Rebus.AwsSnsAndSqs</PackageId>
+    <Authors>Michael Connelly</Authors>
+    <Description>Amazon SNS (pub/sub) and SQS (queues) transport for Rebus 8.</Description>
     <PackageProjectUrl>https://github.com/P47Phoenix/Rebus.AwsSnsAndSqs</PackageProjectUrl>
     <RepositoryUrl>https://github.com/P47Phoenix/Rebus.AwsSnsAndSqs</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
-    <PackageTags>Rebus sns sqs messaging pubsub innersource</PackageTags>
-    <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
-    <Configurations>Debug;Release;RelaseBuildLoadTest</Configurations>
-    <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects><Version>5.0.0.0</Version>
-    <AssemblyVersion>5.0.*</AssemblyVersion>    
-    <Deterministic>False</Deterministic>    
-    <PackageRequireLicenseAcceptance>false</PackageRequireLicenseAcceptance>    
+    <PackageTags>Rebus sns sqs aws messaging pubsub</PackageTags>
+    <PackageRequireLicenseAcceptance>false</PackageRequireLicenseAcceptance>
     <PackageLicenseFile>LICENSE.md</PackageLicenseFile>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <ComVisible>false</ComVisible>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
   </PropertyGroup>
-  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
-    <DebugSymbols>true</DebugSymbols>
-    <DebugType>full</DebugType>
-    <Optimize>false</Optimize>
-    <OutputPath>bin\Debug\</OutputPath>
-    <ErrorReport>prompt</ErrorReport>
-    <WarningLevel>4</WarningLevel>
-    <DefineConstants>DEBUG;TRACE</DefineConstants>
-  </PropertyGroup>
-  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|AnyCPU' ">
-    <DebugType>pdbonly</DebugType>
+
+  <PropertyGroup Condition="'$(Configuration)'=='RelaseBuildLoadTest'">
     <Optimize>true</Optimize>
-    <OutputPath>bin\Release\</OutputPath>
-    <ErrorReport>prompt</ErrorReport>
-    <WarningLevel>4</WarningLevel>
-    <TreatWarningsAsErrors>False</TreatWarningsAsErrors>
-    <DefineConstants>RELEASE</DefineConstants>
+    <DefineConstants>$(DefineConstants);RELEASE</DefineConstants>
   </PropertyGroup>
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='RelaseBuildLoadTest|AnyCPU'">
-    <DebugType>pdbonly</DebugType>
-    <Optimize>true</Optimize>
-    <OutputPath>bin\Release\</OutputPath>
-    <ErrorReport>prompt</ErrorReport>
-    <WarningLevel>4</WarningLevel>
-    <TreatWarningsAsErrors>False</TreatWarningsAsErrors>
-    <DefineConstants>RELEASE</DefineConstants>
-  </PropertyGroup>
-  <PropertyGroup Condition=" '$(TargetFramework)' == 'net45' ">
-    <DefineConstants>NET45</DefineConstants>
-  </PropertyGroup>
-  <PropertyGroup Condition=" '$(TargetFramework)' == 'netstandard1.3' ">
-    <DefineConstants>NETSTANDARD1_3</DefineConstants>
-  </PropertyGroup>
-  <PropertyGroup Condition=" '$(TargetFramework)' == 'netstandard2.0' ">
-    <DefineConstants>NETSTANDARD2_0</DefineConstants>
-  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- AWSSDK 3.7+ types (AmazonSQSConfig, AWSCredentials, ...) are part of the public API and are not CLS compliant -->
+    <AssemblyAttribute Include="System.CLSCompliantAttribute">
+      <_Parameter1>false</_Parameter1>
+      <_Parameter1_IsLiteral>true</_Parameter1_IsLiteral>
+    </AssemblyAttribute>
+    <InternalsVisibleTo Include="Rebus.AwsSnsAndSqsTests" />
+    <InternalsVisibleTo Include="Rebus.AwsSnsAndSqsPerformanceTest" />
+  </ItemGroup>
+
   <ItemGroup>
     <Compile Remove="RebusAmazon\SNS\**" />
     <EmbeddedResource Remove="RebusAmazon\SNS\**" />
     <None Remove="RebusAmazon\SNS\**" />
-    <None Include="..\LICENSE.md">
-      <Pack>True</Pack>
-      <PackagePath></PackagePath>
-    </None>
+    <None Include="..\LICENSE.md" Pack="true" PackagePath="" />
+    <None Include="..\README.md" Pack="true" PackagePath="" />
   </ItemGroup>
+
   <ItemGroup>
-    <PackageReference Include="AWSSDK.Core" Version="3.3.104.18" />
-    <PackageReference Include="AWSSDK.SimpleNotificationService" Version="3.3.101.114" />
-    <PackageReference Include="AWSSDK.SQS" Version="3.3.102.57" />
-    <PackageReference Include="Microsoft.CodeAnalysis.FxCopAnalyzers" Version="2.9.8">
-      <PrivateAssets>all</PrivateAssets>
-      <IncludeAssets>runtime; build; native; contentfiles; analyzers</IncludeAssets>
-    </PackageReference>
-    <PackageReference Include="Rebus" Version="6.5.5" />
+    <PackageReference Include="AWSSDK.Core" Version="3.7.501.1" />
+    <PackageReference Include="AWSSDK.SimpleNotificationService" Version="3.7.502.61" />
+    <PackageReference Include="AWSSDK.SQS" Version="3.7.502.57" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
+    <PackageReference Include="Rebus" Version="8.11.0" />
   </ItemGroup>
-  <ItemGroup>
-    <AssemblyInfoFiles Remove="Properties\AssemblyInfo.cs" />
-  </ItemGroup>
+
 </Project>

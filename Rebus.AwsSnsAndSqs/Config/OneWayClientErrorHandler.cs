@@ -9,7 +9,7 @@ namespace Rebus.AwsSnsAndSqs.Config
 
     public class OneWayClientErrorHandler : IErrorHandler
     {
-        public Task HandlePoisonMessage(TransportMessage transportMessage, ITransactionContext transactionContext, Exception exception)
+        public Task HandlePoisonMessage(TransportMessage transportMessage, ITransactionContext transactionContext, ExceptionInfo exception)
         {
             throw new NotImplementedException("One way client should never get here");
         }

@@ -4,7 +4,6 @@ using System.Linq;
 
 namespace Rebus.AwsSnsAndSqs
 {
-#if NET45 || NETSTANDARD2_0
     [AttributeUsage(AttributeTargets.Class)]
     public sealed class TopicNameAttribute : Attribute
     {
@@ -32,5 +31,4 @@ namespace Rebus.AwsSnsAndSqs
 
         public string Topic { get; }
     }
-#endif
 }

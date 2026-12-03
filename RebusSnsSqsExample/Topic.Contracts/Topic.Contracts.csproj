@@ -2,10 +2,12 @@
 
   <PropertyGroup>
     <TargetFramework>netstandard2.0</TargetFramework>
+    <IsPackable>false</IsPackable>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Rebus.AwsSnsAndSqs" Version="4.0.10" />
+    <!-- project reference so the example always builds against the current library -->
+    <ProjectReference Include="..\..\Rebus.AwsSnsAndSqs\Rebus.AwsSnsAndSqs.csproj" />
   </ItemGroup>
 
 </Project>

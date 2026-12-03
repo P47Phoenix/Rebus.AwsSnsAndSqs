@@ -10,6 +10,7 @@
         /// Gets the attributes.
         /// </summary>
         /// <param name="value">The value.</param>
+        /// <param name="headers">The outgoing message headers.</param>
         /// <returns></returns>
         IDictionary<string, MessageAttributeValue> GetAttributes(object value, IDictionary<string, string> headers);
 

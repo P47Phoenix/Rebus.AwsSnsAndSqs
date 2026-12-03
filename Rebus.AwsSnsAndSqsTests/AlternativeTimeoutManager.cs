@@ -8,6 +8,7 @@ using Rebus.Config;
 using Rebus.Persistence.InMem;
 using Rebus.Tests.Contracts;
 using Rebus.Tests.Contracts.Extensions;
+using Rebus.Time;
 using Rebus.Timeouts;
 
 #pragma warning disable 1998
@@ -17,8 +18,9 @@ namespace Rebus.AwsSnsAndSqsTests
     [TestFixture]
     public class AlternativeTimeoutManager : FixtureBase
     {
-        private const string QueueName = "alt-timeout-man-1";
-        private const string TimeoutManagerQueueName = "alt-timeout-man-2";
+        // per-test queue names: an abandoned long-poll from the previous test's bus can swallow messages on a shared queue
+        private static string QueueName => $"alt-timeout-{TestContext.CurrentContext.Test.MethodName}";
+        private static string TimeoutManagerQueueName => $"alt-timeout-tm-{TestContext.CurrentContext.Test.MethodName}";
 
         private BuiltinHandlerActivator _activator;
 
@@ -42,7 +44,7 @@ namespace Rebus.AwsSnsAndSqsTests
                 gotTheString.Set();
             });
 
-            var bus = Configure.With(_activator).Transport(t => t.UseAmazonSnsAndSqs(workerQueueAddress: QueueName, amazonSnsAndSqsTransportOptions: new AmazonSnsAndSqsTransportOptions {UseNativeDeferredMessages = false})).Timeouts(t => t.Register(c => new InMemoryTimeoutManager())).Start();
+            var bus = Configure.With(_activator).Transport(t => t.UseAmazonSnsAndSqs(workerQueueAddress: QueueName, amazonSnsAndSqsTransportOptions: new AmazonSnsAndSqsTransportOptions {UseNativeDeferredMessages = false})).Timeouts(t => t.Register(c => new InMemoryTimeoutManager(new DefaultRebusTime()))).Start();
 
             await bus.DeferLocal(TimeSpan.FromSeconds(5), "hej med dig min ven!!!!!");
 
@@ -53,7 +55,7 @@ namespace Rebus.AwsSnsAndSqsTests
         public async Task CanUseDedicatedAlternativeTimeoutManager()
         {
             // start the timeout manager
-            Configure.With(Using(new BuiltinHandlerActivator())).Transport(t => t.UseAmazonSnsAndSqs(workerQueueAddress: TimeoutManagerQueueName, amazonSnsAndSqsTransportOptions: new AmazonSnsAndSqsTransportOptions {UseNativeDeferredMessages = false})).Timeouts(t => t.Register(c => new InMemoryTimeoutManager())).Start();
+            Configure.With(Using(new BuiltinHandlerActivator())).Transport(t => t.UseAmazonSnsAndSqs(workerQueueAddress: TimeoutManagerQueueName, amazonSnsAndSqsTransportOptions: new AmazonSnsAndSqsTransportOptions {UseNativeDeferredMessages = false})).Timeouts(t => t.Register(c => new InMemoryTimeoutManager(new DefaultRebusTime()))).Start();
 
             var gotTheString = new ManualResetEvent(false);
 

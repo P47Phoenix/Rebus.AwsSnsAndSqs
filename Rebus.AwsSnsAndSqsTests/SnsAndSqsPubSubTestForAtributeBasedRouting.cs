@@ -14,14 +14,13 @@ using Rebus.Tests.Contracts.Extensions;
 
 namespace Rebus.AwsSnsAndSqsTests
 {
-#if NET45 || NETSTANDARD2_0
     [TestFixture]
     [Category("snsAndSqsPubSub")]
     public class SnsAndSqsPubSubTestForAtributeBasedRouting : FixtureBase
     {
-        private readonly string _publisherQueueName = TestConfig.GetName("publisher");
-        private readonly string _subscriber1QueueName = TestConfig.GetName("sub1");
-        private readonly string _subscriber2QueueName = TestConfig.GetName("sub2");
+        private readonly string _publisherQueueName = TestConfig.GetName("attr-publisher");
+        private readonly string _subscriber1QueueName = TestConfig.GetName("attr-sub1");
+        private readonly string _subscriber2QueueName = TestConfig.GetName("attr-sub2");
         private BuiltinHandlerActivator _publisher;
 
         protected override void SetUp()
@@ -53,12 +52,13 @@ namespace Rebus.AwsSnsAndSqsTests
         [Test]
         public async Task PubSubTest_AtributeBasedRouting()
         {
+            var payload = $"weehoo!! {Guid.NewGuid()}";
             var sub1GotEvent = new ManualResetEvent(false);
             var sub2GotEvent = new ManualResetEvent(false);
 
             var sub1 = GetBus(_subscriber1QueueName, async someMessageTopic =>
             {
-                if (someMessageTopic.Message == "weehoo!!")
+                if (someMessageTopic.Message == payload)
                 {
                     sub1GotEvent.Set();
                 }
@@ -66,7 +66,7 @@ namespace Rebus.AwsSnsAndSqsTests
 
             var sub2 = GetBus(_subscriber2QueueName, async someMessageTopic =>
             {
-                if (someMessageTopic.Message == "weehoo!!")
+                if (someMessageTopic.Message == payload)
                 {
                     sub2GotEvent.Set();
                 }
@@ -75,7 +75,7 @@ namespace Rebus.AwsSnsAndSqsTests
             await sub1.Bus.Subscribe<SomeMessageTopic>();
             await sub2.Bus.Subscribe<SomeMessageTopic>();
 
-            await _publisher.Bus.Publish(new SomeMessageTopic {Message = "weehoo!!"});
+            await _publisher.Bus.Publish(new SomeMessageTopic {Message = payload});
 
             sub1GotEvent.WaitOrDie(TimeSpan.FromSeconds(30));
             sub2GotEvent.WaitOrDie(TimeSpan.FromSeconds(30));
@@ -84,11 +84,10 @@ namespace Rebus.AwsSnsAndSqsTests
         [Test]
         public async Task PubSubTest_AtributeBasedRouting_BadTopicName()
         {
-            Assert.ThrowsAsync<ArgumentException>(async () => { await _publisher.Bus.Publish(new ToLongTopic()); });
-            Assert.ThrowsAsync<ArgumentException>(async () => { await _publisher.Bus.Publish(new NullTopic()); });
-            Assert.ThrowsAsync<ArgumentException>(async () => { await _publisher.Bus.Publish(new ToShortTopic()); });
-            Assert.ThrowsAsync<ArgumentException>(async () => { await _publisher.Bus.Publish(new BadTopic()); });
+            await Assert.ThrowsAsync<ArgumentException>(async () => { await _publisher.Bus.Publish(new ToLongTopic()); });
+            await Assert.ThrowsAsync<ArgumentException>(async () => { await _publisher.Bus.Publish(new NullTopic()); });
+            await Assert.ThrowsAsync<ArgumentException>(async () => { await _publisher.Bus.Publish(new ToShortTopic()); });
+            await Assert.ThrowsAsync<ArgumentException>(async () => { await _publisher.Bus.Publish(new BadTopic()); });
         }
     }
-#endif
 }

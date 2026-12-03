@@ -81,10 +81,11 @@ Everything, including attribute based topics, works on every target framework.
 
 ## Upgrading from 6.x
 
-7.0 targets Rebus 8. Most applications only need to bump the package, but check these:
+7.x targets Rebus 8 (CI publishes `7.0.<build number>`). Most applications only need to bump the package, but check these:
 
+* **AWSSDK 3.7 is required.** AWSSDK.Core is shared by every AWS package, so any other AWSSDK.* packages in your app (S3, DynamoDB, ...) must move to 3.7 as well.
 * **net452 is no longer supported.** Use 6.x on .NET Framework 4.5.x, or move to .NET Framework 4.6.2+ / .NET 8 (both consume the netstandard2.0 build).
-* **Rebus 7+ defaults to System.Text.Json.** The transport envelope on SQS/SNS (`{"headers":{...},"body":"<base64>"}`) and the SNS message attributes are unchanged, but the *message body* is written by the bus serializer. If 6.x and 7.x services exchange messages, configure the 7.x buses to keep using Newtonsoft (built into Rebus 8, no extra package):
+* **Rebus 7+ defaults to System.Text.Json.** The transport envelope on SQS/SNS (`{"headers":{...},"body":"<base64>"}`) and the SNS message attributes are unchanged, but the *message body* is written by the bus serializer. 7.x buses read messages from 6.x services with either serializer. 7.x buses that **send or publish to 6.x services** must keep using Newtonsoft, because Rebus 6 deserializes with Newtonsoft and full type information (built into Rebus 8, no extra package):
   ```csharp
   using Rebus.Serialization.Json;
 
@@ -96,6 +97,9 @@ Everything, including attribute based topics, works on every target framework.
   Once every service is on 7.x you can drop this and use the System.Text.Json default.
 * **Delivery count:** SQS' `ApproximateReceiveCount` is exposed as the `rbs2-delivery-count` header, so Rebus' retry counting survives restarts and works across instances.
 * **Failed handlers** make the message visible again immediately (Rebus 8 NACK), as in 6.x.
+* **`bus.Unsubscribe` now really removes the SNS subscription.** In 6.x it silently did nothing. If several instances share one input queue (competing consumers), they share one subscription: do not call `Unsubscribe` when a single instance shuts down, or every instance stops receiving the event.
+* **Messages that cannot be deserialized** never reach Rebus' retry/error queue handling and are redelivered indefinitely. Configure an SQS redrive policy (dead-letter queue) on your queues to catch them.
+* **SNS publishes happen immediately**, not when the handler's transaction commits (unchanged from 6.x): a handler that publishes and then fails publishes again on each retry.
 * `ISubscriptionStorage.GetSubscriberAddresses` returns `IReadOnlyList<string>` and `IErrorHandler.HandlePoisonMessage` takes an `ExceptionInfo`, following Rebus 8. This only matters if you call or implement them yourself.
 
 ## Custom endpoints (LocalStack, VPC endpoints, ...)

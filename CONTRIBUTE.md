@@ -41,12 +41,12 @@ You need the .NET 8 SDK. The tests are integration tests: they need SQS and SNS.
 ### Against LocalStack (what CI does)
 
 ```bash
-docker run -d --rm --name localstack -p 4566:4566 -e SERVICES=sqs,sns -e SQS_ENDPOINT_STRATEGY=path localstack/localstack:4.4
+docker run -d --rm --name localstack -p 4566:4566 -e SERVICES=sqs,sns -e SQS_ENDPOINT_STRATEGY=path -e LOCALSTACK_HOST=localhost:4566 localstack/localstack:4.4
 
 # bash
-export AWS_ENDPOINT_URL=http://localhost:4566 AWS_REGION=us-west-2 AWS_ACCESS_KEY_ID=test AWS_SECRET_ACCESS_KEY=test
+export AWS_ENDPOINT_URL=http://localhost:4566 AWS_ACCESS_KEY_ID=test AWS_SECRET_ACCESS_KEY=test
 # PowerShell
-$env:AWS_ENDPOINT_URL="http://localhost:4566"; $env:AWS_REGION="us-west-2"; $env:AWS_ACCESS_KEY_ID="test"; $env:AWS_SECRET_ACCESS_KEY="test"
+$env:AWS_ENDPOINT_URL="http://localhost:4566"; $env:AWS_ACCESS_KEY_ID="test"; $env:AWS_SECRET_ACCESS_KEY="test"
 
 dotnet test Rebus.AwsSnsAndSqsTests
 ```

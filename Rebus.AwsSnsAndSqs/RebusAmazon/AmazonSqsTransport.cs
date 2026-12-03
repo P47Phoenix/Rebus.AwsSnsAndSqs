@@ -151,14 +151,16 @@ namespace Rebus.AwsSnsAndSqs.RebusAmazon
                         throw new SnsRebusException($"Error creating subscription {subscriberAddress} on topic {topic}.", subscribeResponse.CreateAmazonExceptionFromResponse());
                     }
 
-                    await m_AmazonInternalSettings.CheckSqsPolicy(rebusTransactionScope.TransactionContext, destinationQueueUrlByName, sqsInformation, topicArn);
-
                     await snsClient.SetSubscriptionAttributesAsync(subscribeResponse.SubscriptionArn, "RawMessageDelivery", bool.TrueString);
                 }
                 else
                 {
                     await snsClient.SetSubscriptionAttributesAsync(subscription.SubscriptionArn, "RawMessageDelivery", bool.TrueString);
                 }
+
+                // always (idempotent): a queue recreated under the same name keeps its SNS subscription but loses the
+                // policy that lets the topic deliver to it, which would drop every published message silently
+                await m_AmazonInternalSettings.CheckSqsPolicy(rebusTransactionScope.TransactionContext, destinationQueueUrlByName, sqsInformation, topicArn);
 
                 await rebusTransactionScope.CompleteAsync();
             }

@@ -1,8 +1,9 @@
-using System;
+﻿using System;
 using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using Rebus.Activation;
@@ -19,8 +20,9 @@ namespace Rebus.AwsSnsAndSqsTests
 {
     /// <summary>
     /// Mixed fleets: v6 clients (Rebus 6, Newtonsoft with full type info) and v7 clients (Rebus 8) on the same queues.
-    /// The transport envelope is unchanged; the message body format is the bus serializer's, so v7 hosts talking to v6
-    /// hosts must configure <c>.Serializer(s => s.UseNewtonsoftJson())</c>.
+    /// The transport envelope is unchanged. v7 buses read v6 messages with either serializer; v7 buses that send to
+    /// v6 hosts must configure <c>.Serialization(s => s.UseNewtonsoftJson())</c>, because Rebus 6 deserializes with
+    /// Newtonsoft and full type information.
     /// </summary>
     [TestFixture]
     [Category(Category.AmazonSqs)]
@@ -38,10 +40,11 @@ namespace Rebus.AwsSnsAndSqsTests
         /// </summary>
         private const string V6Envelope = "{\"headers\":{\"rbs2-msg-id\":\"5d3c2b1a-0000-4000-8000-000000000006\",\"rbs2-msg-type\":\"Rebus.AwsSnsAndSqsTests.WireCompatibility+LegacyMessage, Rebus.AwsSnsAndSqsTests\",\"rbs2-content-type\":\"application/json;charset=utf-8\",\"rbs2-intent\":\"p2p\",\"rbs2-corr-id\":\"5d3c2b1a-0000-4000-8000-000000000006\",\"rbs2-corr-seq\":\"0\",\"rbs2-sender-address\":\"legacy-v6-client\",\"rbs2-senttime\":\"2021-06-01T12:00:00.0000000+00:00\"},\"body\":\"eyIkdHlwZSI6IlJlYnVzLkF3c1Nuc0FuZFNxc1Rlc3RzLldpcmVDb21wYXRpYmlsaXR5K0xlZ2FjeU1lc3NhZ2UsIFJlYnVzLkF3c1Nuc0FuZFNxc1Rlc3RzIiwiVGV4dCI6ImhlbGxvIGZyb20gYSB2NiBjbGllbnQifQ==\"}";
 
-        [Test]
-        public async Task MessageWrittenByV6ClientIsReceivedByNewtonsoftConfiguredBus()
+        [TestCase(true)]
+        [TestCase(false)]
+        public async Task MessageWrittenByV6ClientIsReceived(bool useNewtonsoft)
         {
-            var queueName = TestConfig.GetName("wirecompat-from-v6");
+            var queueName = TestConfig.GetName(useNewtonsoft ? "wirecompat-from-v6-newtonsoft" : "wirecompat-from-v6-stj");
             var sqs = Using(new SqsTestClient());
             var queueUrl = await sqs.CreateEmptyQueue(queueName);
 
@@ -57,7 +60,14 @@ namespace Rebus.AwsSnsAndSqsTests
 
             Configure.With(activator)
                 .Transport(t => t.UseAmazonSnsAndSqs(workerQueueAddress: queueName))
-                .Serialization(s => s.UseNewtonsoftJson())
+                .Serialization(s =>
+                {
+                    // false: Rebus 8's default System.Text.Json serializer
+                    if (useNewtonsoft)
+                    {
+                        s.UseNewtonsoftJson();
+                    }
+                })
                 .Start();
 
             await sqs.Client.SendMessageAsync(queueUrl, V6Envelope);
@@ -91,10 +101,14 @@ namespace Rebus.AwsSnsAndSqsTests
             Assert.That(envelope.Properties().Select(p => p.Name), Is.EquivalentTo(new[] { "headers", "body" }));
             Assert.That(envelope["headers"]["rbs2-msg-type"].Value<string>(), Does.StartWith("Rebus.AwsSnsAndSqsTests.WireCompatibility+LegacyMessage, Rebus.AwsSnsAndSqsTests"));
 
-            // body: Newtonsoft with full type information, as a Rebus 6 bus deserializes by default
-            var body = JObject.Parse(Encoding.UTF8.GetString(Convert.FromBase64String(envelope["body"].Value<string>())));
-            Assert.That(body["$type"].Value<string>(), Does.StartWith("Rebus.AwsSnsAndSqsTests.WireCompatibility+LegacyMessage, Rebus.AwsSnsAndSqsTests"));
-            Assert.That(body["Text"].Value<string>(), Is.EqualTo("hello v6"));
+            // Rebus 6's serializer rejects anything that is not JSON
+            Assert.That(envelope["headers"]["rbs2-content-type"].Value<string>(), Does.StartWith("application/json"));
+
+            // body: decode it the way a Rebus 6 bus does by default (Newtonsoft, TypeNameHandling.All)
+            var bodyJson = Encoding.UTF8.GetString(Convert.FromBase64String(envelope["body"].Value<string>()));
+            var decoded = JsonConvert.DeserializeObject(bodyJson, new JsonSerializerSettings { TypeNameHandling = TypeNameHandling.All });
+            Assert.That(decoded, Is.InstanceOf<LegacyMessage>());
+            Assert.That(((LegacyMessage)decoded).Text, Is.EqualTo("hello v6"));
         }
     }
 }

@@ -52,12 +52,13 @@ namespace Rebus.AwsSnsAndSqsTests
         [Test]
         public async Task PubSubTest_AtributeBasedRouting()
         {
+            var payload = $"weehoo!! {Guid.NewGuid()}";
             var sub1GotEvent = new ManualResetEvent(false);
             var sub2GotEvent = new ManualResetEvent(false);
 
             var sub1 = GetBus(_subscriber1QueueName, async someMessageTopic =>
             {
-                if (someMessageTopic.Message == "weehoo!!")
+                if (someMessageTopic.Message == payload)
                 {
                     sub1GotEvent.Set();
                 }
@@ -65,7 +66,7 @@ namespace Rebus.AwsSnsAndSqsTests
 
             var sub2 = GetBus(_subscriber2QueueName, async someMessageTopic =>
             {
-                if (someMessageTopic.Message == "weehoo!!")
+                if (someMessageTopic.Message == payload)
                 {
                     sub2GotEvent.Set();
                 }
@@ -74,7 +75,7 @@ namespace Rebus.AwsSnsAndSqsTests
             await sub1.Bus.Subscribe<SomeMessageTopic>();
             await sub2.Bus.Subscribe<SomeMessageTopic>();
 
-            await _publisher.Bus.Publish(new SomeMessageTopic {Message = "weehoo!!"});
+            await _publisher.Bus.Publish(new SomeMessageTopic {Message = payload});
 
             sub1GotEvent.WaitOrDie(TimeSpan.FromSeconds(30));
             sub2GotEvent.WaitOrDie(TimeSpan.FromSeconds(30));

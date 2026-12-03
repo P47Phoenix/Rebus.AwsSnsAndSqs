@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Threading.Tasks;
@@ -22,15 +22,25 @@ namespace Rebus.AwsSnsAndSqsTests
         {
             var url = (await _client.CreateQueueAsync(new CreateQueueRequest(queueName))).QueueUrl;
 
-            // drain instead of PurgeQueue: AWS only allows one purge per 60 s
+            // drain instead of PurgeQueue (AWS allows one purge per 60 s); long polling, and stop only after two empty
+            // receives in a row, because short polling samples a subset of servers and can return empty too early
+            var emptyReceives = 0;
+
             while (true)
             {
-                var response = await _client.ReceiveMessageAsync(new ReceiveMessageRequest(url) { MaxNumberOfMessages = 10, WaitTimeSeconds = 0 });
+                var response = await _client.ReceiveMessageAsync(new ReceiveMessageRequest(url) { MaxNumberOfMessages = 10, WaitTimeSeconds = 1 });
 
                 if (response.Messages == null || response.Messages.Count == 0)
                 {
-                    return url;
+                    if (++emptyReceives >= 2)
+                    {
+                        return url;
+                    }
+
+                    continue;
                 }
+
+                emptyReceives = 0;
 
                 foreach (var message in response.Messages)
                 {

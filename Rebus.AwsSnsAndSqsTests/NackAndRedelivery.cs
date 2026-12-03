@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Threading;
@@ -56,7 +56,7 @@ namespace Rebus.AwsSnsAndSqsTests
 
             await activator.Bus.SendLocal("please fail");
 
-            // the peek lock is 30 s: if nack did not reset visibility, 3 attempts would take over a minute
+            // the peek lock (visibility timeout) is 5 min: if nack did not reset visibility, the 2nd attempt would come far too late
             var dead = await sqs.WaitForMessage(errorQueueUrl, TimeSpan.FromSeconds(25));
 
             Console.WriteLine($"Message reached the error queue after {stopwatch.Elapsed}, {attempts} attempts, delivery counts: {string.Join(",", deliveryCountHeaders)}");

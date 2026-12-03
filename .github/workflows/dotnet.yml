@@ -1,4 +1,4 @@
-name: .NET
+﻿name: .NET
 
 on:
   push:
@@ -20,6 +20,7 @@ jobs:
         env:
           SERVICES: sqs,sns
           SQS_ENDPOINT_STRATEGY: path
+          LOCALSTACK_HOST: localhost:4566
         options: >-
           --health-cmd "curl -sf http://localhost:4566/_localstack/health"
           --health-interval 5s
@@ -29,7 +30,6 @@ jobs:
     env:
       # the AWS SDK sends every client to LocalStack when AWS_ENDPOINT_URL is set
       AWS_ENDPOINT_URL: http://localhost:4566
-      AWS_REGION: us-west-2
       AWS_ACCESS_KEY_ID: test
       AWS_SECRET_ACCESS_KEY: test
 

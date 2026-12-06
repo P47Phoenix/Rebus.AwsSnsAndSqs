@@ -11,6 +11,9 @@ jobs:
 
     runs-on: ubuntu-latest
 
+    permissions:
+      contents: read
+
     services:
       # SQS + SNS emulator for the integration tests. Pinned: newer LocalStack images may require an auth token.
       localstack:
@@ -40,15 +43,15 @@ jobs:
         dotnet-version: |
           8.0.x
           10.0.x
-    - name: Run the Cake script
+    - name: Build, test and pack (Cake)
       uses: cake-build/cake-action@v4
       with:
         script-path: build.cake
+        target: Pack
         cake-version: 7.0.0
       env:
         CI_COMMIT_BRANCH: ${{ github.head_ref || github.ref_name }}
         CI_COMMIT_REF_PROTECTED: ${{ github.ref_protected }}
-        NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
         CI_PIPELINE_IID: ${{ github.run_number }}
     - name: Upload test results
       if: always()
@@ -61,3 +64,39 @@ jobs:
       with:
         name: package
         path: nupkgs
+
+  # Publishing is its own job so that only it can mint a nuget.org key, and only for master.
+  # NuGet trusted publishing (https://learn.microsoft.com/nuget/nuget-org/trusted-publishing): the GitHub OIDC token
+  # is exchanged for a one-hour API key, so there is no long-lived key to rotate. Needs:
+  #  - a nuget.org trusted-publishing policy: owner P47Phoenix, repository Rebus.AwsSnsAndSqs,
+  #    workflow file dotnet.yml, environment nuget-publish
+  #  - a GitHub environment "nuget-publish" whose deployment branches are limited to master
+  #  - a repository variable NUGET_USER holding the nuget.org profile name (not the email address)
+  publish:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+
+    runs-on: ubuntu-latest
+
+    environment: nuget-publish
+
+    permissions:
+      id-token: write
+
+    steps:
+    - uses: actions/setup-dotnet@v6
+      with:
+        dotnet-version: 10.0.x
+    - name: Download package artifact
+      uses: actions/download-artifact@v8
+      with:
+        name: package
+        path: nupkgs
+    - name: NuGet login (OIDC -> temporary API key)
+      uses: NuGet/login@v1
+      id: nuget-login
+      with:
+        user: ${{ vars.NUGET_USER }}
+    - name: Push to nuget.org
+      # also pushes the matching .snupkg symbols package
+      run: dotnet nuget push "nupkgs/*.nupkg" --api-key "${{ steps.nuget-login.outputs.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json --skip-duplicate

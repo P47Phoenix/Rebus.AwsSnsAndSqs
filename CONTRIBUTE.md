@@ -20,7 +20,7 @@ If additional changes are pushed to the fork during this process, the changes be
 All PRs are accepted by the act of being merged in.
 
 ## Versioning
-Version numbers are set by [build.cake](build.cake), run by the [GitHub Actions workflow](.github/workflows/dotnet.yml). Builds of `master` are pushed to nuget.org.
+Version numbers are set by [build.cake](build.cake), run by the [GitHub Actions workflow](.github/workflows/dotnet.yml). Builds of `master` are pushed to nuget.org. Publishing uses [NuGet trusted publishing](https://learn.microsoft.com/nuget/nuget-org/trusted-publishing): the workflow swaps its GitHub OIDC token for a one-hour API key, so there is no long-lived key to rotate. It needs a trusted-publishing policy on nuget.org (owner `P47Phoenix`, repository `Rebus.AwsSnsAndSqs`, workflow file `dotnet.yml`) and a `NUGET_USER` repository secret holding the nuget.org profile name.
 
 We are using (semantic versioning)[https://semver.org/#semantic-versioning-200]
 

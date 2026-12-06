@@ -17,7 +17,7 @@ namespace MessangerConsole
         static async Task Main(string[] args)
         {
             Log.Logger = new LoggerConfiguration()
-                .WriteTo.RollingFile("log-.txt")
+                .WriteTo.File("log-.txt", rollingInterval: RollingInterval.Day)
                 .CreateLogger();
             var queueName = $"{Environment.MachineName}_{Process.GetCurrentProcess().Id}".ToLowerInvariant();
 
@@ -29,15 +29,15 @@ namespace MessangerConsole
             {
 
                 // Setup worker bus
-                workHandlerActivator.Handle<Rebus.AwsSnsAndSqs.RebusAmazon.VinEventMessage>(message =>
+                workHandlerActivator.Handle<MessengerMessage>(message =>
                 {
-                    // igonore message we sent
-                    if (message.Source == queueName)
+                    // ignore messages we sent
+                    if (message.Sender == queueName)
                     {
                         return Task.CompletedTask;
                     }
                     Console.WriteLine();
-                    Console.WriteLine($"{message.TimeStamp:g}: {message.Message}");
+                    Console.WriteLine($"{message.CreateDateTime:g} {message.Sender}: {message.Message}");
                     Console.Write("message:");
                     return Task.CompletedTask;
                 });
@@ -74,13 +74,11 @@ namespace MessangerConsole
                     line = Console.ReadLine();
 
                     // publish a message to the MessengerMessage topic
-                    await client.PublishEvent(new VinEventMessage
+                    await client.Publish(new MessengerMessage
                         {
                             Message = line,
-                            EventId = Guid.NewGuid(),
-                            MessageVersion = new Version(1, 0),
-                            Source = "RebusSnsSqsExample.Application",
-                            MessageType = "Test.Test",
+                            CreateDateTime = DateTime.UtcNow,
+                            Sender = queueName,
                         });                  
                 }
                 while (string.IsNullOrWhiteSpace(line) == false);

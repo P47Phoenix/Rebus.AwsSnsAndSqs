@@ -1,7 +1,8 @@
 ﻿using System;
 using System.Collections.Concurrent;
 using System.Net;
-using System.Text.RegularExpressions;
+using System.Collections.Generic;
+using Amazon.SQS.Model;
 using Rebus.Exceptions;
 using Rebus.Transport;
 
@@ -11,39 +12,6 @@ namespace Rebus.AwsSnsAndSqs.RebusAmazon
 
     internal class AmazonSQSQueueContext
     {
-        /// <summary>
-        ///  Regular expression built for C# on: Thu, Mar 28, 2019, 07:01:21 PM
-        ///  Using Expresso Version: 3.1.6224, http://www.ultrapico.com
-        ///  
-        ///  A description of the regular expression:
-        ///  
-        ///  Match expression but don't capture it. [http|https]
-        ///      Select from 2 alternatives
-        ///          http
-        ///              http
-        ///          https
-        ///              https
-        ///  \://sqs\.
-        ///      Literal :
-        ///      //sqs
-        ///      Literal .
-        ///  [region]: A named capture group. [.*]
-        ///      Any character, any number of repetitions
-        ///  \.amazonaws\.com/
-        ///      Literal .
-        ///      amazonaws
-        ///      Literal .
-        ///      com/
-        ///  [accountId]: A named capture group. [\d+]
-        ///      Any digit, one or more repetitions
-        ///  /
-        ///  [queuename]: A named capture group. [.+]
-        ///      Any character, one or more repetitions
-        ///  
-        ///
-        /// </summary>
-        public static Regex m_regex_SqsUri = new Regex(@"(?:http|https)\://sqs\.(?<region>.*)\.amazonaws\.com/(?<accountId>\d+)/(?<queuename>.+)", RegexOptions.Multiline | RegexOptions.CultureInvariant | RegexOptions.Compiled);
-
         private readonly IAmazonInternalSettings m_AmazonInternalSettings;
 
 
@@ -84,19 +52,45 @@ namespace Rebus.AwsSnsAndSqs.RebusAmazon
             return url;
         }
 
-        public SqsInfo GetSqsInformationFromUri(string sqsUri)
+        /// <summary>
+        /// Gets the ARN, account, region and name of the queue at <paramref name="sqsUri"/>. The ARN is read from the
+        /// queue's QueueArn attribute rather than parsed from the URL, so this works for any endpoint shape
+        /// (AWS regional, VPC endpoints, LocalStack's http://localhost:4566/000000000000/queue, ...).
+        /// </summary>
+        public SqsInfo GetSqsInformationFromUri(string sqsUri, ITransactionContext transactionContext)
         {
-            // Has to be a better way to do this...
-            return m_sqsArnFormUriCache.GetOrAdd(sqsUri, sqsUriKey =>
+            if (m_sqsArnFormUriCache.TryGetValue(sqsUri, out var cached))
             {
-                var match = m_regex_SqsUri.Match(sqsUriKey);
+                return cached;
+            }
 
-                var accountId = match.Groups["accountId"].Value;
-                var queuename = match.Groups["queuename"].Value;
-                var region = match.Groups["region"].Value;
+            var client = m_AmazonInternalSettings.CreateSqsClient(transactionContext);
 
-                return new SqsInfo {Url = sqsUri, Arn = $"arn:aws:sqs:{region}:{accountId}:{queuename}", AccountId = accountId, Name = queuename, Region = region};
-            });
+            GetQueueAttributesResponse response = null;
+
+            AsyncHelpers.RunSync(async () => response = await client.GetQueueAttributesAsync(sqsUri, new List<string> { "QueueArn" }));
+
+            if (response?.Attributes == null || response.Attributes.TryGetValue("QueueArn", out var queueArn) == false || string.IsNullOrWhiteSpace(queueArn))
+            {
+                throw new RebusApplicationException($"Could not get the QueueArn attribute of the queue {sqsUri}");
+            }
+
+            var sqsInfo = FromArn(sqsUri, queueArn);
+
+            return m_sqsArnFormUriCache.GetOrAdd(sqsUri, sqsInfo);
+        }
+
+        /// <summary>Builds an <see cref="SqsInfo"/> from a queue ARN of the form arn:partition:sqs:region:account:name</summary>
+        internal static SqsInfo FromArn(string sqsUri, string queueArn)
+        {
+            var parts = queueArn.Split(new[] { ':' }, 6);
+
+            if (parts.Length != 6)
+            {
+                throw new RebusApplicationException($"Unexpected SQS queue ARN '{queueArn}' for queue {sqsUri}");
+            }
+
+            return new SqsInfo { Url = sqsUri, Arn = queueArn, Region = parts[3], AccountId = parts[4], Name = parts[5] };
         }
 
         public string GetInputQueueUrl(string Address)

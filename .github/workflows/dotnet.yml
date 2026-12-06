@@ -1,28 +1,63 @@
-name: .NET
+﻿name: .NET
 
 on:
   push:
     branches: [ master ]
   pull_request:
     branches: [ master ]
+
 jobs:
   build:
 
-    runs-on: windows-latest
+    runs-on: ubuntu-latest
+
+    services:
+      # SQS + SNS emulator for the integration tests. Pinned: newer LocalStack images may require an auth token.
+      localstack:
+        image: localstack/localstack:4.4
+        ports:
+          - 4566:4566
+        env:
+          SERVICES: sqs,sns
+          SQS_ENDPOINT_STRATEGY: path
+          LOCALSTACK_HOST: localhost:4566
+        options: >-
+          --health-cmd "curl -sf http://localhost:4566/_localstack/health"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    env:
+      # the AWS SDK sends every client to LocalStack when AWS_ENDPOINT_URL is set
+      AWS_ENDPOINT_URL: http://localhost:4566
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
 
     steps:
-    - uses: actions/checkout@v2
+    - uses: actions/checkout@v7
+    - uses: actions/setup-dotnet@v6
+      with:
+        dotnet-version: |
+          8.0.x
+          10.0.x
     - name: Run the Cake script
-      uses: cake-build/cake-action@v1
+      uses: cake-build/cake-action@v4
       with:
         script-path: build.cake
+        cake-version: 7.0.0
       env:
-        CI_COMMIT_BRANCH: ${{ github.ref_name }}
+        CI_COMMIT_BRANCH: ${{ github.head_ref || github.ref_name }}
         CI_COMMIT_REF_PROTECTED: ${{ github.ref_protected }}
         NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
         CI_PIPELINE_IID: ${{ github.run_number }}
+    - name: Upload test results
+      if: always()
+      uses: actions/upload-artifact@v7
+      with:
+        name: test-results
+        path: test-results
     - name: Upload package artifact
-      uses: actions/upload-artifact@v2
+      uses: actions/upload-artifact@v7
       with:
         name: package
         path: nupkgs

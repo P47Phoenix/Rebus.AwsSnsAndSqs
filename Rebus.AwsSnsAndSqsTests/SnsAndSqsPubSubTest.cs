@@ -45,12 +45,13 @@ namespace Rebus.AwsSnsAndSqsTests
         [Test]
         public async Task PubSubTest()
         {
+            var payload = $"weehoo!! {Guid.NewGuid()}";
             var sub1GotEvent = new ManualResetEvent(false);
             var sub2GotEvent = new ManualResetEvent(false);
 
             var sub1 = GetBus(_subscriber1QueueName, async str =>
             {
-                if (str == "weehoo!!")
+                if (str == payload)
                 {
                     sub1GotEvent.Set();
                 }
@@ -58,7 +59,7 @@ namespace Rebus.AwsSnsAndSqsTests
 
             var sub2 = GetBus(_subscriber2QueueName, async str =>
             {
-                if (str == "weehoo!!")
+                if (str == payload)
                 {
                     sub2GotEvent.Set();
                 }
@@ -70,7 +71,7 @@ namespace Rebus.AwsSnsAndSqsTests
             await sub1.Bus.Subscribe<string>();
             await sub2.Bus.Subscribe<string>();
 
-            await _publisher.Bus.Publish("weehoo!!");
+            await _publisher.Bus.Publish(payload);
 
             sub1GotEvent.WaitOrDie(TimeSpan.FromSeconds(30));
             sub2GotEvent.WaitOrDie(TimeSpan.FromSeconds(30));

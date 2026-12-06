@@ -1,9 +1,11 @@
-﻿using System.Collections.Concurrent;
+﻿using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
+using System.Threading;
 using System.Threading.Tasks;
 using Amazon.Auth.AccessControlPolicy;
 using Amazon.Auth.AccessControlPolicy.ActionIdentifiers;
-using Amazon.Runtime.Internal.Util;
 using Amazon.SimpleNotificationService;
 using Amazon.SimpleNotificationService.Model;
 using Amazon.SQS;
@@ -34,7 +36,7 @@ namespace Rebus.AwsSnsAndSqs.RebusAmazon.Extensions
 
             return s_loggerSettingsHelper.Logger;
         }
-        private static readonly ConcurrentDictionary<string, string> s_topicArnCache = new ConcurrentDictionary<string, string>();
+        private static readonly ConditionalWeakTable<IAmazonInternalSettings, ConcurrentDictionary<string, Lazy<Task<string>>>> s_topicArnCache = new ConditionalWeakTable<IAmazonInternalSettings, ConcurrentDictionary<string, Lazy<Task<string>>>>();
 
         public static IAmazonSimpleNotificationService CreateSnsClient(this IAmazonSnsSettings amazonSnsSettings, ITransactionContext transactionContext)
         {
@@ -58,49 +60,45 @@ namespace Rebus.AwsSnsAndSqs.RebusAmazon.Extensions
             });
         }
 
-        public static async Task<string> GetTopicArn(this IAmazonInternalSettings amazonInternalSettings, string topic, RebusTransactionScope scope = null)
+        /// <summary>
+        /// Gets (and creates if missing) the ARN of the SNS topic for <paramref name="topic"/>. Lookups are cached per
+        /// settings instance; a failed lookup is evicted so the next call retries it. No Rebus transaction scope is
+        /// used, so this is safe to call from inside handlers (e.g. during a publish).
+        /// </summary>
+        public static Task<string> GetTopicArn(this IAmazonInternalSettings amazonInternalSettings, string topic)
         {
-            var result = await Task.FromResult(s_topicArnCache.GetOrAdd(topic, s =>
+            var cache = s_topicArnCache.GetValue(amazonInternalSettings, _ => new ConcurrentDictionary<string, Lazy<Task<string>>>());
+
+            var lazy = cache.GetOrAdd(topic, t => new Lazy<Task<string>>(() => LookupTopicArn(amazonInternalSettings, t), LazyThreadSafetyMode.ExecutionAndPublication));
+
+            return AwaitAndEvictOnFailure(cache, topic, lazy);
+        }
+
+        private static async Task<string> AwaitAndEvictOnFailure(ConcurrentDictionary<string, Lazy<Task<string>>> cache, string topic, Lazy<Task<string>> lazy)
+        {
+            try
             {
-                var rebusTransactionScope = scope ?? new RebusTransactionScope();
-                try
-                {
-                    var logger = amazonInternalSettings.RebusLoggerFactory.GetLogger();
+                return await lazy.Value.ConfigureAwait(false);
+            }
+            catch
+            {
+                ((ICollection<KeyValuePair<string, Lazy<Task<string>>>>)cache).Remove(new KeyValuePair<string, Lazy<Task<string>>>(topic, lazy));
+                throw;
+            }
+        }
 
-                    var snsClient = amazonInternalSettings.CreateSnsClient(rebusTransactionScope.TransactionContext);
+        private static async Task<string> LookupTopicArn(IAmazonInternalSettings amazonInternalSettings, string topic)
+        {
+            var logger = amazonInternalSettings.RebusLoggerFactory.GetLogger();
 
-                    var formatedTopicName = amazonInternalSettings.TopicFormatter.FormatTopic(topic);
+            using (var snsClient = new AmazonSimpleNotificationServiceClient(amazonInternalSettings.AmazonCredentialsFactory.Create(), amazonInternalSettings.AmazonSimpleNotificationServiceConfig))
+            {
+                var topicArn = await snsClient.GetTopicArn(amazonInternalSettings, topic).ConfigureAwait(false);
 
-                var findTopicAsync = snsClient.FindTopicAsync(formatedTopicName);
+                logger.Debug("Using sns topic {0} => {1}", topic, topicArn);
 
-                AsyncHelpers.RunSync(() => findTopicAsync);
-
-                var findTopicResult = findTopicAsync.Result;
-
-                string topicArn = findTopicResult?.TopicArn;
-
-                if (findTopicResult == null)
-                {
-                        logger.Debug($"Did not find sns topic {0}", formatedTopicName);
-                    var task = snsClient.CreateTopicAsync(new CreateTopicRequest(formatedTopicName));
-                    AsyncHelpers.RunSync(() => task);
-                    topicArn = task.Result?.TopicArn;
-                        logger.Debug($"Created sns topic {0} => {1}", formatedTopicName, topicArn);
-                }
-
-                    logger.Debug($"Using sns topic {0} => {1}", formatedTopicName, topicArn);
                 return topicArn;
-                }
-                finally
-                {
-                    if (scope == null)
-                    {
-                        rebusTransactionScope.Dispose();
-                    }
-                }
-            }));
-
-            return result;
+            }
         }
 
         public static async Task CheckSqsPolicy(this IAmazonInternalSettings amazonInternalSettings, ITransactionContext transactionContext, string destinationQueueUrlByName, SqsInfo sqsInformation, string topicArn)

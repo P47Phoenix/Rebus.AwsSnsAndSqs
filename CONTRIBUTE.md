@@ -1,4 +1,4 @@
-# Contribute
+﻿# Contribute
 
 Rebus.AwsSnsAndSqs is an Open source project. Pull requests are welcomed from anyone.
 
@@ -20,7 +20,7 @@ If additional changes are pushed to the fork during this process, the changes be
 All PRs are accepted by the act of being merged in.
 
 ## Versioning
-Version numbers are controlled via the [Jenkins file](https://ghe.coxautoinc.com/Mike-Connelly/Rebus.AwsSnsAndSqs/blob/master/Jenkinsfile)
+Version numbers are set by [build.cake](build.cake), run by the [GitHub Actions workflow](.github/workflows/dotnet.yml). Builds of `master` are pushed to nuget.org.
 
 We are using (semantic versioning)[https://semver.org/#semantic-versioning-200]
 
@@ -34,7 +34,28 @@ Additional labels we be applied based on the source branch.
 The Major version should match the major version of rebus being used.
 
 ## Testing changes
-Testing is done using Nunit with Rebus.Tests.Contracts providing supporting mocks and fakes for testing.
+Testing is done using NUnit with Rebus.Tests.Contracts providing supporting mocks, fakes and transport contract tests.
+
+You need the .NET 8 SDK. The tests are integration tests: they need SQS and SNS.
+
+### Against LocalStack (what CI does)
+
+```bash
+docker run -d --rm --name localstack -p 4566:4566 -e SERVICES=sqs,sns -e SQS_ENDPOINT_STRATEGY=path -e LOCALSTACK_HOST=localhost:4566 localstack/localstack:4.4
+
+# bash
+export AWS_ENDPOINT_URL=http://localhost:4566 AWS_ACCESS_KEY_ID=test AWS_SECRET_ACCESS_KEY=test
+# PowerShell
+$env:AWS_ENDPOINT_URL="http://localhost:4566"; $env:AWS_ACCESS_KEY_ID="test"; $env:AWS_SECRET_ACCESS_KEY="test"
+
+dotnet test Rebus.AwsSnsAndSqsTests
+```
+
+### Against real AWS
+
+Leave `AWS_ENDPOINT_URL` unset and provide credentials through a profile or environment variables (see the Quick Start). The tests create queues and topics in us-west-2.
+
+To run the whole pipeline (build, test, pack) locally: `dotnet tool install -g Cake.Tool` then `dotnet cake`.
 
 Example test
 ```csharp

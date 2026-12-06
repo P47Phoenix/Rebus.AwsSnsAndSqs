@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using Amazon;
 using Amazon.Runtime;
+using Amazon.Runtime.Credentials;
 using Amazon.SimpleNotificationService;
 using Amazon.SQS;
 using Rebus.AwsSnsAndSqs;
@@ -91,7 +92,7 @@ namespace Rebus.AwsSnsAndSqsTests
 
         private static ConnectionInfo ConnectionInfoFromFileOrNull()
         {
-            var awsCredentials = FallbackCredentialsFactory.GetCredentials();
+            var awsCredentials = DefaultAWSCredentialsIdentityResolver.GetCredentials();
 
             var immutableCredentials = awsCredentials.GetCredentials();
 

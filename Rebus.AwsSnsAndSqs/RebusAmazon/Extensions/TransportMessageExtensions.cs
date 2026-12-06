@@ -35,7 +35,7 @@ namespace Rebus.AwsSnsAndSqs.RebusAmazon.Extensions
 
         private static bool MessageIsExpiredUsingNativeSqsSentTimestamp(Message message, IRebusTime rebusTime, TimeSpan timeToBeReceived)
         {
-            if (message.Attributes.TryGetValue("SentTimestamp", out var sentTimeStampString) == false)
+            if (message.Attributes == null || message.Attributes.TryGetValue("SentTimestamp", out var sentTimeStampString) == false)
             {
                 return false;
             }

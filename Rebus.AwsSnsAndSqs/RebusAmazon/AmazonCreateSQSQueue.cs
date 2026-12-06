@@ -62,7 +62,7 @@ namespace Rebus.AwsSnsAndSqs.RebusAmazon
                 catch (QueueDoesNotExistException)
                 {
                     // See http://docs.aws.amazon.com/sdkfornet/v3/apidocs/items/SQS/TSQSCreateQueueRequest.html for options
-                    var createQueueRequest = new CreateQueueRequest(queueName) {Attributes = {["VisibilityTimeout"] = ((int) m_AmazonInternalSettings.AmazonPeekLockDuration.PeekLockDuration.TotalSeconds).ToString(CultureInfo.InvariantCulture)}};
+                    var createQueueRequest = new CreateQueueRequest(queueName) {Attributes = new Dictionary<string, string> {["VisibilityTimeout"] = ((int) m_AmazonInternalSettings.AmazonPeekLockDuration.PeekLockDuration.TotalSeconds).ToString(CultureInfo.InvariantCulture)}};
                     var task = client.CreateQueueAsync(createQueueRequest);
                     AsyncHelpers.RunSync(() => task);
                     var response = task.Result;

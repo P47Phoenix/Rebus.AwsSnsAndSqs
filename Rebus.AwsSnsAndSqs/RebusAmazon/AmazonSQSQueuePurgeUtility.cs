@@ -44,7 +44,7 @@ namespace Rebus.AwsSnsAndSqs.RebusAmazon
                         AsyncHelpers.RunSync(() => receiveTask);
                         var response = receiveTask.Result;
 
-                        if (!response.Messages.Any())
+                        if (response.Messages == null || !response.Messages.Any())
                         {
                             break;
                         }
@@ -55,7 +55,7 @@ namespace Rebus.AwsSnsAndSqs.RebusAmazon
 
                         var deleteResponse = deleteTask.Result;
 
-                        if (deleteResponse.Failed.Any())
+                        if (deleteResponse.Failed != null && deleteResponse.Failed.Any())
                         {
                             var errors = string.Join(Environment.NewLine, deleteResponse.Failed.Select(f => $"{f.Message} ({f.Id})"));
 

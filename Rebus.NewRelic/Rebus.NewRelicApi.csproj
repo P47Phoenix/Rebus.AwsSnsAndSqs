@@ -6,7 +6,7 @@
     <RootNamespace>Rebus.NewRelicApi</RootNamespace>
     <AssemblyName>Rebus.NewRelicApi</AssemblyName>
     <Configurations>Debug;Release;RelaseBuildLoadTest</Configurations>
-    <Version>7.0.0</Version>
+    <Version>8.0.0</Version>
     <Description>Rebus incoming pipeline step that reports message handling to New Relic.</Description>
     <PackageProjectUrl>https://github.com/P47Phoenix/Rebus.AwsSnsAndSqs</PackageProjectUrl>
     <RepositoryUrl>https://github.com/P47Phoenix/Rebus.AwsSnsAndSqs</RepositoryUrl>

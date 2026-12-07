@@ -52,7 +52,7 @@ The Major version should match the major version of rebus being used.
 ## Testing changes
 Testing is done using NUnit with Rebus.Tests.Contracts providing supporting mocks, fakes and transport contract tests.
 
-You need the .NET 8 SDK. The tests are integration tests: they need SQS and SNS.
+You need the .NET 10 SDK. The tests are integration tests: they need SQS and SNS.
 
 ### Against LocalStack (what CI does)
 

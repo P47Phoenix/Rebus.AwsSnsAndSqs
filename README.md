@@ -74,11 +74,12 @@ For more information on rebus there are lots of examples in the wild.
 
 Package version | Rebus | AWS SDK | Frameworks
 --------------- | ----- | ------- | ----------
-8.x             | 8.x   | 4.x     | netstandard2.0, net8.0
+8.1+            | 8.x   | 4.x     | netstandard2.0, net10.0
+8.0             | 8.x   | 4.x     | netstandard2.0, net8.0
 7.x             | 8.x   | 3.7     | netstandard2.0, net8.0
 6.x             | 6.x   | 3.3     | net452, netstandard2.0
 
-Everything, including attribute based topics, works on every target framework.
+Everything, including attribute based topics, works on every target framework. From 8.1 the framework-specific build targets .NET 10 (.NET 8 is out of support); .NET 8 and .NET Framework 4.6.2+ apps use the netstandard2.0 build.
 
 ## Upgrading from 7.x
 
@@ -87,13 +88,13 @@ Everything, including attribute based topics, works on every target framework.
 * **AWSSDK 4.x is required**, so every other AWSSDK.* package in your app must move to v4 too. See AWS' [v4 migration guide](https://docs.aws.amazon.com/sdk-for-net/v4/developer-guide/net-dg-v4.html).
 * All AWS SDK types in this package's API now come from v4: `AWSCredentials`, `AmazonSQSConfig`, `AmazonSimpleNotificationServiceConfig`, SNS `MessageAttributeValue` (`SnsAttributeMapperBuilder`, `ISnsAttributeMapper`) and the clients/messages exposed by public extensions. Recompile code that implements `IAmazonCredentialsFactory` or maps SNS attributes.
 * `FailbackAmazonCredentialsFactory` uses `DefaultAWSCredentialsIdentityResolver`, v4's default credential chain (the replacement for `FallbackCredentialsFactory`). The chain differs slightly at the edges (e.g. app.config `AWSProfileName`, SSO/web identity order); see the AWS migration guide.
-* AWSSDK.Core 4.1 depends on System.IO.Hashing 11, which prints a "doesn't support net8.0" NuGet warning on net8.0 builds. It comes from the AWS SDK and does not affect this transport.
 * The SQS queue policy for SNS subscriptions is now built without the removed `Amazon.Auth.AccessControlPolicy` classes. It grants the same permission, and statements written by earlier versions are recognised, so they are not duplicated.
+* AWSSDK.Core 4.1 depends on System.IO.Hashing 11, which prints a "doesn't support net8.0" NuGet warning in apps that target net8.0. It comes from the AWS SDK, does not affect this transport, and `<SuppressTfmSupportBuildWarnings>true</SuppressTfmSupportBuildWarnings>` silences it.
 * The transport does not set `AWSConfigs.InitializeCollections`; that global stays your choice.
 
 ## Upgrading from 6.x
 
-7.x and 8.x target Rebus 8 (CI publishes `8.0.<build number>`). Upgrading from 6.x straight to 8.x, apply these notes and the 7.x ones above. Most applications only need to bump the package, but check these:
+7.x and 8.x target Rebus 8 (CI publishes `8.x.<build number>`). Upgrading from 6.x straight to 8.x, apply these notes and the 7.x ones above. Most applications only need to bump the package, but check these:
 
 * **AWSSDK 3.7 (7.x) or 4.x (8.x) is required.** AWSSDK.Core is shared by every AWS package, so any other AWSSDK.* packages in your app (S3, DynamoDB, ...) must move to the same major version.
 * **net452 is no longer supported.** Use 6.x on .NET Framework 4.5.x, or move to .NET Framework 4.6.2+ / .NET 8 (both consume the netstandard2.0 build).

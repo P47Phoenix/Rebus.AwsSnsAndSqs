@@ -18,7 +18,7 @@ jobs:
     runs-on: ubuntu-latest
 
     outputs:
-      # package version (8.0.<run number>[-branch]) for the report and release jobs; written by build.cake's Setup
+      # package version (8.x.<run number>[-branch]) for the report and release jobs; written by build.cake's Setup
       version: ${{ steps.cake.outputs.version }}
 
     permissions:

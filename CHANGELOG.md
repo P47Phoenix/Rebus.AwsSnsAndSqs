@@ -1,9 +1,10 @@
 ﻿# 8.1.x
 
-* Targets netstandard2.0 and net10.0. net8.0 is dropped because .NET 8 is out of support; .NET 8 apps use the netstandard2.0 build. No API changes.
-* CI: every PR gets a test, coverage and performance report. Every release gets a tag and a GitHub Release with its test results, coverage and load test results.
+* Targets netstandard2.0 and net10.0. net8.0 is dropped because .NET 8 is out of support; .NET 8 apps use the netstandard2.0 build. No API changes. Apps that target net8.0 may see the AWS SDK's System.IO.Hashing "doesn't support net8.0" warning (see the README).
 
 # 8.0.x
+
+* From 8.0.28, CI posts a test, coverage and performance report on every PR, and every release gets a tag and a GitHub Release with its test results, coverage and load test results.
 
 * AWS SDK for .NET v4 (AWSSDK.Core 4.1, SQS 4.1, SNS 4.1). Major version bump because SDK types are part of the public API.
 * SQS queue policy built without the removed `Amazon.Auth.AccessControlPolicy` classes; recognizes statements written by earlier versions.

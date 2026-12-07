@@ -126,6 +126,36 @@ t.UseAmazonSnsAndSqs(
     workerQueueAddress: queueName);
 ```
 
+## Attributes for created queues and topics
+
+The transport creates missing SQS queues and SNS topics. Since 8.1 you can add attributes or tags to those requests, for example for encryption, retention or tags:
+
+```csharp
+var options = new AmazonSnsAndSqsTransportOptions
+{
+    PrepareCreateQueueRequest = request =>
+    {
+        // VisibilityTimeout is already in Attributes: add to the dictionary, don't replace it
+        request.Attributes["KmsMasterKeyId"] = "alias/my-key";
+        request.Attributes["MessageRetentionPeriod"] = "1209600";
+    },
+    PrepareCreateTopicRequest = request =>
+    {
+        // AWS SDK v4: Attributes and Tags start out null
+        if (request.Attributes == null) request.Attributes = new Dictionary<string, string>();
+        request.Attributes["KmsMasterKeyId"] = "alias/my-key";
+    }
+};
+
+t.UseAmazonSnsAndSqs(workerQueueAddress: queueName, amazonSnsAndSqsTransportOptions: options);
+// or: t.UseAmazonSnsAndSqsAsOneWayClient(options: options);
+```
+
+* The hooks only run when the transport creates the queue or topic. Existing queues and topics are not changed.
+* The queue hook runs for the input queue, the error queue and queues created through `ITransport.CreateQueue`. The transport never creates the queues you send to. Check `request.QueueName` or `request.Name` to treat queues or topics differently.
+* FIFO queues and topics are not supported by the transport, because it never sets `MessageGroupId`. Don't set `FifoQueue` / `FifoTopic`.
+* A queue hook that throws makes the bus fail to start. A topic hook that throws fails the first publish or subscribe for that topic, and the next call retries. Topic hooks can run concurrently for different topics, so keep them thread-safe.
+
 
 ## Contract based pubsub
 

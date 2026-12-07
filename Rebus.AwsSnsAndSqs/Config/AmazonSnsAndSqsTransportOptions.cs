@@ -1,4 +1,7 @@
 ﻿using Rebus.Bus;
+using System;
+using Amazon.SimpleNotificationService.Model;
+using Amazon.SQS.Model;
 
 namespace Rebus.AwsSnsAndSqs.Config
 {
@@ -32,5 +35,21 @@ namespace Rebus.AwsSnsAndSqs.Config
         ///     one that uses SQL Server to store timeouts.
         /// </summary>
         public bool UseNativeDeferredMessages { get; set; }
+
+        /// <summary>
+        ///     Called with the request before the transport creates an SQS queue (the input queue, the error queue, or one created through ITransport.CreateQueue), so you
+        ///     can add attributes or tags such as <c>KmsMasterKeyId</c> or <c>MessageRetentionPeriod</c>. Add to <see cref="CreateQueueRequest.Attributes" /> rather than replacing it.
+        ///     <c>VisibilityTimeout</c> is already set. Only runs when the queue does not exist yet; existing queues are not
+        ///     changed. Use <see cref="CreateQueueRequest.QueueName" /> to tell queues apart.
+        /// </summary>
+        public Action<CreateQueueRequest> PrepareCreateQueueRequest { get; set; }
+
+        /// <summary>
+        ///     Called with the request before the transport creates an SNS topic, so you can add attributes or tags such as
+        ///     <c>KmsMasterKeyId</c> or <c>DisplayName</c>. With AWS SDK v4 <see cref="CreateTopicRequest.Attributes" /> and
+        ///     <see cref="CreateTopicRequest.Tags" /> start out null. Only runs when the topic does not exist yet; existing
+        ///     topics are not changed. Use <see cref="CreateTopicRequest.Name" /> to tell topics apart.
+        /// </summary>
+        public Action<CreateTopicRequest> PrepareCreateTopicRequest { get; set; }
     }
 }

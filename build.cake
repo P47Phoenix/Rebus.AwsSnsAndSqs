@@ -59,13 +59,13 @@ Task("Setup")
 
         if(branch.Equals("master", StringComparison.InvariantCultureIgnoreCase))
         {
-            packageVersion  = $"8.0.{buildNumber}";
+            packageVersion  = $"8.1.{buildNumber}";
         }
         else
         {
             // SemVer prerelease labels allow only [0-9A-Za-z-] (e.g. PR refs look like "12/merge")
             var cleanBranchName = System.Text.RegularExpressions.Regex.Replace(branch, "[^0-9A-Za-z-]", "-");
-            packageVersion  = $"8.0.{buildNumber}-{cleanBranchName}";
+            packageVersion  = $"8.1.{buildNumber}-{cleanBranchName}";
         }
 
         Information($"Package version {packageVersion}");

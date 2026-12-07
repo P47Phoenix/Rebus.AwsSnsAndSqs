@@ -5,6 +5,7 @@ using System.Net;
 using System.Text;
 using System.Threading.Tasks;
 using Amazon.SimpleNotificationService;
+using Amazon.SimpleNotificationService.Model;
 
 namespace Rebus.AwsSnsAndSqs.RebusAmazon.Extensions
 {
@@ -20,7 +21,9 @@ namespace Rebus.AwsSnsAndSqs.RebusAmazon.Extensions
 
             if (topicArn == null)
             {
-                var createTopicResponse = await snsClient.CreateTopicAsync(formatedTopicName);
+                var createTopicRequest = new CreateTopicRequest(formatedTopicName);
+                m_AmazonInternalSettings.AmazonSnsAndSqsTransportOptions?.PrepareCreateTopicRequest?.Invoke(createTopicRequest);
+                var createTopicResponse = await snsClient.CreateTopicAsync(createTopicRequest);
 
                 if (createTopicResponse.HttpStatusCode != HttpStatusCode.OK)
                 {

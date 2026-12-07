@@ -126,6 +126,35 @@ t.UseAmazonSnsAndSqs(
     workerQueueAddress: queueName);
 ```
 
+## Attributes for created queues and topics
+
+The transport creates missing SQS queues and SNS topics. Since 8.1 you can add attributes or tags to those requests, for example for encryption, retention or FIFO:
+
+```csharp
+var options = new AmazonSnsAndSqsTransportOptions
+{
+    PrepareCreateQueueRequest = request =>
+    {
+        // VisibilityTimeout is already set by the transport
+        request.Attributes ??= new Dictionary<string, string>();
+        request.Attributes["KmsMasterKeyId"] = "alias/my-key";
+        request.Attributes["MessageRetentionPeriod"] = "1209600";
+    },
+    PrepareCreateTopicRequest = request =>
+    {
+        // AWS SDK v4: Attributes and Tags start out null
+        request.Attributes ??= new Dictionary<string, string>();
+        request.Attributes["KmsMasterKeyId"] = "alias/my-key";
+    }
+};
+
+t.UseAmazonSnsAndSqs(workerQueueAddress: queueName, amazonSnsAndSqsTransportOptions: options);
+// or: t.UseAmazonSnsAndSqsAsOneWayClient(options: options);
+```
+
+* The hooks only run when the transport creates the queue or topic. Existing queues and topics are not changed.
+* The queue hook also runs for the error queue and for destination queues. Check `request.QueueName` or `request.Name` to treat them differently.
+
 
 ## Contract based pubsub
 

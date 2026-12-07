@@ -1,6 +1,7 @@
 ﻿# 8.1.x
 
 * Targets netstandard2.0 and net10.0. net8.0 is dropped because .NET 8 is out of support; .NET 8 apps use the netstandard2.0 build. No API changes. Apps that target net8.0 may see the AWS SDK's System.IO.Hashing "doesn't support net8.0" warning (see the README).
+* `AmazonSnsAndSqsTransportOptions.PrepareCreateQueueRequest` / `PrepareCreateTopicRequest`: set attributes or tags (KMS, retention, FIFO, ...) on the queues and topics the transport creates. Also works for the one-way client. Ported from #11 by @cesarturotz.
 
 # 8.0.x
 

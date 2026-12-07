@@ -27,6 +27,16 @@ Version numbers are set by [build.cake](build.cake), run by the [GitHub Actions 
 
 `build.cake`'s `Push` task is kept for manual publishing with an API key (`NUGET_API_KEY`); CI stops at `Pack`.
 
+### CI reports and releases
+The workflow's jobs:
+- `build`: Cake `Pack` (build, test with coverage, pack). Uploads the `test-results` (trx + cobertura) and `package` artifacts.
+- `perf`, in parallel with `build`: Cake `Perf` against LocalStack. Pull requests get a quick pass (30 s per message size, "Performance"), master the full load test (300 s per size, "Load test", ~25-35 min). Publishing is capped at 1000 messages in flight (`perf-max-in-flight`) because LocalStack delivers SNS to SQS far slower than it accepts publishes. Informational only: it never blocks a merge or a release.
+- `report`: Cake `Report` turns the trx, the coverage and `perf.md` into `reports/summary.md`. That file is the job summary, the sticky "CI report" comment on pull requests from this repository (updated on every push), and the release notes. The `reports` artifact also has the coverage HTML (`reports/coverage/index.html`) and `tag-message.txt`.
+- `publish` (master only): pushes to nuget.org as soon as `build` passes, without waiting for the load test.
+- `release` (master only, after a successful publish): creates the annotated tag `v<version>`, whose message holds the test, coverage and load-test one-liners, and a GitHub Release with the report as notes plus the `.nupkg`, `.snupkg`, `test-results.trx`, `coverage.cobertura.xml`, `coverage-html.zip` and `perf.md`. A tag therefore always means "on nuget.org".
+
+Locally (with LocalStack running, see below): `dotnet cake --target=Test`, `dotnet cake --target=Perf --perf-duration=10 --perf-max-in-flight=1000`, then `dotnet cake --target=Report` and open `reports/summary.md`.
+
 We are using (semantic versioning)[https://semver.org/#semantic-versioning-200]
 
 Given a version number MAJOR.MINOR.PATCH, increment the:

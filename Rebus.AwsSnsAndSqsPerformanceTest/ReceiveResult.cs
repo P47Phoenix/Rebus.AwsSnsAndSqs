@@ -8,7 +8,7 @@ namespace Rebus.AwsSnsAndSqsPerformanceTest
 
     internal class ReceiveResult
     {
-        public IDisposable Worker { get; internal set; }
+        public BuiltinHandlerActivator Worker { get; internal set; }
         public Counter MessagesReceivedCounter { get; internal set; }
         public Stopwatch MessageRecievedTimePerTimePeriod { get; internal set; }
         public ReceiveOptions ReceiveOptions { get; internal set; }

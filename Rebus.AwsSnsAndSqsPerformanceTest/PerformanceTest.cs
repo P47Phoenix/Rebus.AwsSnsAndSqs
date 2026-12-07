@@ -40,11 +40,29 @@ namespace Rebus.AwsSnsAndSqsPerformanceTest
                     using (receiver.Worker)
                     {
 
-                        var send = await performanceTest.Send(sendOptions, cancellationTokenSource);
+                        var send = await performanceTest.Send(sendOptions, receiver.MessagesReceivedCounter, cancellationTokenSource);
+
+                        // keep receiving until every published message arrived, so the next scenario starts clean
+                        var drain = Stopwatch.StartNew();
+                        while (receiver.MessagesReceivedCounter.Value < send.MessagesSentCounter.Value && drain.Elapsed < sendOptions.DrainTimeout)
+                        {
+                            await Task.Delay(TimeSpan.FromMilliseconds(250));
+                        }
 
                         stopwatch.Stop();
 
                         receiver.MessageRecievedTimePerTimePeriod.Stop();
+
+                        try
+                        {
+                            // every scenario subscribes its own queue to the same topic; without this the next
+                            // scenario's publishes would fan out to every earlier queue as well
+                            await receiver.Worker.Bus.Unsubscribe<PerformanceTestMessage>();
+                        }
+                        catch (Exception e)
+                        {
+                            Logger.Logger.Error(e, "Error unsubscribing the worker queue");
+                        }
 
                         try
                         {
@@ -70,10 +88,11 @@ namespace Rebus.AwsSnsAndSqsPerformanceTest
         }
 
 
-        private async Task<SendResult> Send(SendOptions sendOptions, CancellationTokenSource cancellationTokenSource)
+        private async Task<SendResult> Send(SendOptions sendOptions, Counter messagesReceivedCounter, CancellationTokenSource cancellationTokenSource)
         {
             Stopwatch sw = new Stopwatch();
             Counter MessagesSentCounter = new Counter();
+            Counter messagesFailedCounter = new Counter();
 
             try
             {
@@ -115,6 +134,7 @@ namespace Rebus.AwsSnsAndSqsPerformanceTest
                         }
                         catch (Exception error)
                         {
+                            messagesFailedCounter.Increment();
                             Logger.Logger.Error(error, "Error sending message");
                         }
                         finally
@@ -130,13 +150,19 @@ namespace Rebus.AwsSnsAndSqsPerformanceTest
                     var msg = new string('1', count: sendOptions.MessageSizeKilobytes * 1024);
                     sw.Start();
                     int i = 0;
-                    cancellationTokenSource.CancelAfter(TimeSpan.FromMinutes(5));
+                    cancellationTokenSource.CancelAfter(sendOptions.HowLongToSend);
                     while (cancellationTokenSource.Token.IsCancellationRequested == false)
                     {
                         if (bufferBlock.Count > 10000 || actionBlock.InputCount > 10000)
                         {
                             Console.WriteLine(value: $"Sent:{MessagesSentCounter.Value}");
                             Thread.Sleep(500);
+                            continue;
+                        }
+
+                        if (sendOptions.MaxInFlight > 0 && i - messagesFailedCounter.Value - messagesReceivedCounter.Value >= sendOptions.MaxInFlight)
+                        {
+                            Thread.Sleep(20);
                             continue;
                         }
 
@@ -185,14 +211,15 @@ namespace Rebus.AwsSnsAndSqsPerformanceTest
 
                     try
                     {
-                        if (cancellationToken.IsCancellationRequested)
-                        {
-                            return Task.CompletedTask;
-                        }
-
+                        // before the cancellation check: the first message may only arrive while draining
                         if (Interlocked.Exchange(ref receivedMessage, 1) == 0)
                         {
                             sw.Start();
+                        }
+
+                        if (cancellationToken.IsCancellationRequested)
+                        {
+                            return Task.CompletedTask;
                         }
 
                         var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
@@ -248,7 +275,8 @@ namespace Rebus.AwsSnsAndSqsPerformanceTest
             return result;
         }
 
-        public string QueueName { get; set; } = nameof(Send);
+        // a fresh queue per scenario: LocalStack lets an abandoned long-poll from a disposed bus swallow the next message on a reused queue
+        public string QueueName { get; set; } = $"{nameof(Send)}-{Guid.NewGuid():N}";
 
         private void PurgeQueue()
         {

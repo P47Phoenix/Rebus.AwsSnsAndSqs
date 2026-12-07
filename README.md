@@ -225,9 +225,15 @@ Configure
     .Start();
 ```
 
+## Releases
+Every version on nuget.org has a [GitHub Release](https://github.com/P47Phoenix/Rebus.AwsSnsAndSqs/releases) and a `v<version>` tag, with its test results, coverage and load test results attached.
+
 ## Load and perfomance tests
-Load test results are located [here](LoadResults.md)
+Load test results are located [here](LoadResults.md) (the original run against AWS).
 Results may vary depending on network latency, region, cpu, etc.
+CI runs the load test against LocalStack for every release (attached to the GitHub Release) and a short version on every pull request; those numbers are only comparable with each other.
+
+Run it yourself: `dotnet run --project Rebus.AwsSnsAndSqsPerformanceTest -c Release -- --duration 300 --sizes 4,16,32,64,128 --output LoadResults.md`. Add `--max-in-flight 1000` against LocalStack, whose SNS-to-SQS delivery is far slower than its publish rate, and `--no-wait` to skip the final key press.
 
 ## Permissions
 The permissions needed and example polcy documents are [here](PERMISSIONS.md)

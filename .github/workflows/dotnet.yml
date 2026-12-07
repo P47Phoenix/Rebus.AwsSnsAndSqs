@@ -6,10 +6,20 @@ on:
   pull_request:
     branches: [ master ]
 
+# a newer push to the same PR cancels the older run, so a stale run can't overwrite the sticky comment;
+# master runs are never cancelled (each one publishes a version)
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   build:
 
     runs-on: ubuntu-latest
+
+    outputs:
+      # package version (8.0.<run number>[-branch]) for the report and release jobs; written by build.cake's Setup
+      version: ${{ steps.cake.outputs.version }}
 
     permissions:
       contents: read
@@ -44,6 +54,7 @@ jobs:
           8.0.x
           10.0.x
     - name: Build, test and pack (Cake)
+      id: cake
       uses: cake-build/cake-action@v4
       with:
         script-path: build.cake
@@ -64,6 +75,126 @@ jobs:
       with:
         name: package
         path: nupkgs
+
+  # Throughput against LocalStack, in parallel with build. PRs: quick pass (30 s per message size, ~3 min).
+  # master: the full load test (300 s per size, ~25-35 min). Informational only: continue-on-error, so a perf
+  # problem never blocks a merge, the nuget push or the release (the report then says "failed or not run").
+  perf:
+
+    runs-on: ubuntu-latest
+
+    timeout-minutes: 60
+
+    continue-on-error: true
+
+    permissions:
+      contents: read
+
+    services:
+      localstack:
+        image: localstack/localstack:4.4
+        ports:
+          - 4566:4566
+        env:
+          SERVICES: sqs,sns
+          SQS_ENDPOINT_STRATEGY: path
+          LOCALSTACK_HOST: localhost:4566
+        options: >-
+          --health-cmd "curl -sf http://localhost:4566/_localstack/health"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    env:
+      AWS_ENDPOINT_URL: http://localhost:4566
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      AWS_REGION: us-west-2
+
+    steps:
+    - uses: actions/checkout@v7
+    - uses: actions/setup-dotnet@v6
+      with:
+        dotnet-version: |
+          8.0.x
+          10.0.x
+    - name: Performance / load test (Cake)
+      uses: cake-build/cake-action@v4
+      with:
+        script-path: build.cake
+        target: Perf
+        cake-version: 7.0.0
+        # max-in-flight: LocalStack delivers SNS->SQS far slower than it accepts publishes; see build.cake
+        arguments: |
+          perf-duration: ${{ github.event_name == 'push' && 300 || 30 }}
+          perf-max-in-flight: 1000
+    - name: Upload perf report
+      if: always()
+      uses: actions/upload-artifact@v7
+      with:
+        name: perf
+        path: reports/perf.md
+        if-no-files-found: ignore
+
+  # One summary (reports/summary.md) for the PR comment, the job summary and the release notes.
+  report:
+    needs: [build, perf]
+    # also after failed tests, so the comment shows them; perf may have failed or timed out
+    if: ${{ !cancelled() }}
+
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      pull-requests: write
+
+    steps:
+    - uses: actions/checkout@v7
+    - uses: actions/setup-dotnet@v6
+      with:
+        dotnet-version: 10.0.x
+    - name: Download test results
+      continue-on-error: true
+      uses: actions/download-artifact@v8
+      with:
+        name: test-results
+        path: test-results
+    - name: Download perf report
+      continue-on-error: true
+      uses: actions/download-artifact@v8
+      with:
+        name: perf
+        path: reports
+    - name: Build report (Cake)
+      uses: cake-build/cake-action@v4
+      with:
+        script-path: build.cake
+        target: Report
+        cake-version: 7.0.0
+        arguments: |
+          report-version: ${{ needs.build.outputs.version }}
+          report-commit: ${{ github.event.pull_request.head.sha || github.sha }}
+      env:
+        # only used if build failed before writing its version
+        CI_COMMIT_BRANCH: ${{ github.head_ref || github.ref_name }}
+        CI_PIPELINE_IID: ${{ github.run_number }}
+    - name: Job summary
+      run: cat reports/summary.md >> "$GITHUB_STEP_SUMMARY"
+    - name: Upload reports
+      uses: actions/upload-artifact@v7
+      with:
+        name: reports
+        path: reports
+        overwrite: true
+    - name: Sticky PR comment
+      # a fork's token is read-only, so it cannot comment
+      if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+      # e.g. Dependabot PRs get a read-only token too; the job summary still has the report
+      continue-on-error: true
+      uses: marocchino/sticky-pull-request-comment@v3
+      with:
+        header: ci-report
+        path: reports/summary.md
 
   # Publishing is its own job so that only it can mint a nuget.org key, and only for master.
   # NuGet trusted publishing (https://learn.microsoft.com/nuget/nuget-org/trusted-publishing): the GitHub OIDC token
@@ -100,3 +231,72 @@ jobs:
     - name: Push to nuget.org
       # also pushes the matching .snupkg symbols package
       run: dotnet nuget push "nupkgs/*.nupkg" --api-key "${{ steps.nuget-login.outputs.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json --skip-duplicate
+
+  # Tag and GitHub Release for every version that reached nuget.org. Runs after the load test (report waits for
+  # perf), so on master it lands ~30 min after the merge while the package itself is already on nuget.org.
+  release:
+    needs: [build, publish, report]
+    # explicit: report runs on !cancelled(), so the default success() would skip this after a perf failure
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/master' && needs.publish.result == 'success' && needs.report.result == 'success' }}
+
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: write
+
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+
+    steps:
+    - uses: actions/checkout@v7
+    - name: Download package
+      uses: actions/download-artifact@v8
+      with:
+        name: package
+        path: nupkgs
+    - name: Download test results
+      uses: actions/download-artifact@v8
+      with:
+        name: test-results
+        path: test-results
+    - name: Download reports
+      uses: actions/download-artifact@v8
+      with:
+        name: reports
+        path: reports
+    - name: Collect release assets
+      run: |
+        : "${VERSION:?build job did not output a version}"
+        mkdir -p release-assets
+        cp nupkgs/*.nupkg nupkgs/*.snupkg release-assets/
+        cp test-results/test-results.trx release-assets/
+        # coverage and perf are optional: a version on nuget.org always gets its tag and release
+        if [ -f reports/coverage/Cobertura.xml ]; then
+          cp reports/coverage/Cobertura.xml release-assets/coverage.cobertura.xml
+          (cd reports/coverage && zip -qr ../../release-assets/coverage-html.zip .)
+        fi
+        # absent when the load test failed or timed out
+        if [ -f reports/perf.md ]; then cp reports/perf.md release-assets/perf.md; fi
+        ls -l release-assets
+    - name: Annotated tag
+      run: |
+        if git ls-remote --exit-code --tags origin "refs/tags/v$VERSION" >/dev/null; then
+          echo "Tag v$VERSION already exists (re-run); leaving it as is"
+        else
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "v$VERSION" -F reports/tag-message.txt "$GITHUB_SHA"
+          git push origin "refs/tags/v$VERSION"
+        fi
+    - name: GitHub Release
+      run: |
+        if gh release view "v$VERSION" >/dev/null 2>&1; then
+          echo "Release v$VERSION already exists (re-run); updating its assets"
+          gh release upload "v$VERSION" release-assets/* --clobber
+          # a run that died mid-upload leaves gh's draft behind
+          gh release edit "v$VERSION" --draft=false
+        else
+          # the report goes first, then GitHub's generated list of merged PRs
+          gh release create "v$VERSION" release-assets/* --verify-tag --title "v$VERSION" --notes-file reports/summary.md --generate-notes
+        fi

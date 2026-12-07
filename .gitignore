@@ -293,3 +293,7 @@ Tools/
 # build.cake outputs
 nupkgs/
 test-results/
+
+# CI reports (build.cake Report/Perf) and the perf test log
+reports/
+logs-*.txt

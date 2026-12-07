@@ -6,6 +6,12 @@ on:
   pull_request:
     branches: [ master ]
 
+# a newer push to the same PR cancels the older run, so a stale run can't overwrite the sticky comment;
+# master runs are never cancelled (each one publishes a version)
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   build:
 
@@ -179,9 +185,12 @@ jobs:
       with:
         name: reports
         path: reports
+        overwrite: true
     - name: Sticky PR comment
       # a fork's token is read-only, so it cannot comment
       if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+      # e.g. Dependabot PRs get a read-only token too; the job summary still has the report
+      continue-on-error: true
       uses: marocchino/sticky-pull-request-comment@v3
       with:
         header: ci-report
@@ -258,11 +267,15 @@ jobs:
         path: reports
     - name: Collect release assets
       run: |
+        : "${VERSION:?build job did not output a version}"
         mkdir -p release-assets
         cp nupkgs/*.nupkg nupkgs/*.snupkg release-assets/
         cp test-results/test-results.trx release-assets/
-        cp reports/coverage/Cobertura.xml release-assets/coverage.cobertura.xml
-        (cd reports/coverage && zip -qr ../../release-assets/coverage-html.zip .)
+        # coverage and perf are optional: a version on nuget.org always gets its tag and release
+        if [ -f reports/coverage/Cobertura.xml ]; then
+          cp reports/coverage/Cobertura.xml release-assets/coverage.cobertura.xml
+          (cd reports/coverage && zip -qr ../../release-assets/coverage-html.zip .)
+        fi
         # absent when the load test failed or timed out
         if [ -f reports/perf.md ]; then cp reports/perf.md release-assets/perf.md; fi
         ls -l release-assets
@@ -281,6 +294,8 @@ jobs:
         if gh release view "v$VERSION" >/dev/null 2>&1; then
           echo "Release v$VERSION already exists (re-run); updating its assets"
           gh release upload "v$VERSION" release-assets/* --clobber
+          # a run that died mid-upload leaves gh's draft behind
+          gh release edit "v$VERSION" --draft=false
         else
           # the report goes first, then GitHub's generated list of merged PRs
           gh release create "v$VERSION" release-assets/* --verify-tag --title "v$VERSION" --notes-file reports/summary.md --generate-notes

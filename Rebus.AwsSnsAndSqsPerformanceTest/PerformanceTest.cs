@@ -92,6 +92,7 @@ namespace Rebus.AwsSnsAndSqsPerformanceTest
         {
             Stopwatch sw = new Stopwatch();
             Counter MessagesSentCounter = new Counter();
+            Counter messagesFailedCounter = new Counter();
 
             try
             {
@@ -133,6 +134,7 @@ namespace Rebus.AwsSnsAndSqsPerformanceTest
                         }
                         catch (Exception error)
                         {
+                            messagesFailedCounter.Increment();
                             Logger.Logger.Error(error, "Error sending message");
                         }
                         finally
@@ -158,7 +160,7 @@ namespace Rebus.AwsSnsAndSqsPerformanceTest
                             continue;
                         }
 
-                        if (sendOptions.MaxInFlight > 0 && i - messagesReceivedCounter.Value >= sendOptions.MaxInFlight)
+                        if (sendOptions.MaxInFlight > 0 && i - messagesFailedCounter.Value - messagesReceivedCounter.Value >= sendOptions.MaxInFlight)
                         {
                             Thread.Sleep(20);
                             continue;
@@ -209,14 +211,15 @@ namespace Rebus.AwsSnsAndSqsPerformanceTest
 
                     try
                     {
-                        if (cancellationToken.IsCancellationRequested)
-                        {
-                            return Task.CompletedTask;
-                        }
-
+                        // before the cancellation check: the first message may only arrive while draining
                         if (Interlocked.Exchange(ref receivedMessage, 1) == 0)
                         {
                             sw.Start();
+                        }
+
+                        if (cancellationToken.IsCancellationRequested)
+                        {
+                            return Task.CompletedTask;
                         }
 
                         var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();

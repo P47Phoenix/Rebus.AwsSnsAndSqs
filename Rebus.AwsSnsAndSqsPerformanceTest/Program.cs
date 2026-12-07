@@ -88,20 +88,12 @@ namespace Rebus.AwsSnsAndSqsPerformanceTest
                     {
                         failedScenarios++;
                     }
+
+                    // rewritten after every size, so a run killed by a CI timeout keeps the finished rows
+                    WriteResults(markDownPage, options.OutputPath);
                 }
 
-                Console.WriteLine($"Creating load test result markdown: {options.OutputPath}");
-
-                var outputDirectory = Path.GetDirectoryName(options.OutputPath);
-                if (!string.IsNullOrEmpty(outputDirectory))
-                {
-                    Directory.CreateDirectory(outputDirectory);
-                }
-
-                using (FileStream fs = new FileStream(options.OutputPath, FileMode.Create))
-                {
-                    markDownPage.Write(fs);
-                }
+                Console.WriteLine($"Load test result markdown: {options.OutputPath}");
             }
             catch (Exception error)
             {
@@ -167,6 +159,20 @@ namespace Rebus.AwsSnsAndSqsPerformanceTest
             });
 
             return true;
+        }
+
+        private static void WriteResults(MarkDownPage markDownPage, string outputPath)
+        {
+            var outputDirectory = Path.GetDirectoryName(outputPath);
+            if (!string.IsNullOrEmpty(outputDirectory))
+            {
+                Directory.CreateDirectory(outputDirectory);
+            }
+
+            using (FileStream fs = new FileStream(outputPath, FileMode.Create))
+            {
+                markDownPage.Write(fs);
+            }
         }
 
         private static string PerSecond(long count, TimeSpan elapsed)

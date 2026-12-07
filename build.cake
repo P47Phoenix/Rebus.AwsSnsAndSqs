@@ -204,14 +204,20 @@ Task("Report")
         foreach(var failure in failures.Take(maxFailures))
         {
             var message = (string)failure.Descendants(tt + "Message").FirstOrDefault() ?? "(no message)";
+            message = System.Net.WebUtility.HtmlEncode(message);
             if(message.Length > 500)
             {
                 message = message.Substring(0, 500) + " …";
             }
+            var testName = System.Net.WebUtility.HtmlEncode((string)failure.Attribute("testName") ?? "?");
+            if(testName.Length > 300)
+            {
+                testName = testName.Substring(0, 300) + " …";
+            }
             summary.AppendLine();
-            summary.AppendLine($"<details><summary>❌ {System.Net.WebUtility.HtmlEncode((string)failure.Attribute("testName"))}</summary>");
+            summary.AppendLine($"<details><summary>❌ {testName}</summary>");
             summary.AppendLine();
-            summary.AppendLine($"<pre>{System.Net.WebUtility.HtmlEncode(message)}</pre>");
+            summary.AppendLine($"<pre>{message}</pre>");
             summary.AppendLine("</details>");
         }
         if(failures.Count > maxFailures)
@@ -258,7 +264,7 @@ Task("Report")
             // keep the PR comment well under GitHub's 65536-character limit
             if(details.Length > 30000)
             {
-                details = details.Substring(0, 30000) + "\n\n_…truncated; see the coverage HTML in the run's reports artifact._";
+                details = "_Per-class table too large for a comment; see the coverage HTML in the run's reports artifact._";
             }
             summary.AppendLine();
             summary.AppendLine("<details><summary>Coverage by assembly and class</summary>");
@@ -283,8 +289,8 @@ Task("Report")
         var lines = System.IO.File.ReadAllLines(perfFile.FullPath).Select(l => l.TrimStart('﻿')).ToList();
         var title = lines.FirstOrDefault(l => l.StartsWith("# "))?.Substring(2).Trim() ?? "Performance";
         summary.AppendLine($"### {title}");
-        var note = lines.FirstOrDefault(l => l.StartsWith("Run against"));
-        if(note != null)
+        var notes = lines.Where(l => l.StartsWith("Run against") || l.StartsWith("Publishing paused")).ToList();
+        foreach(var note in notes)
         {
             summary.AppendLine($"_{note}_");
             summary.AppendLine();

@@ -34,6 +34,7 @@ The workflow's jobs:
 - `report`: Cake `Report` turns the trx, the coverage and `perf.md` into `reports/summary.md`. That file is the job summary, the sticky "CI report" comment on pull requests from this repository (updated on every push), and the release notes. The `reports` artifact also has the coverage HTML (`reports/coverage/index.html`) and `tag-message.txt`.
 - `publish` (master only): pushes to nuget.org as soon as `build` passes, without waiting for the load test.
 - `release` (master only, after a successful publish): creates the annotated tag `v<version>`, whose message holds the test, coverage and load-test one-liners, and a GitHub Release with the report as notes plus the `.nupkg`, `.snupkg`, `test-results.trx`, `coverage.cobertura.xml`, `coverage-html.zip` and `perf.md`. A tag therefore always means "on nuget.org".
+- If `report` or `release` fails or the run is cancelled after `publish`, the version is on nuget.org without a tag or release: use "Re-run failed jobs" on that run. `release` is safe to re-run (an existing tag is kept, an existing release gets its assets re-uploaded and is published).
 
 Locally (with LocalStack running, see below): `dotnet cake --target=Test`, `dotnet cake --target=Perf --perf-duration=10 --perf-max-in-flight=1000`, then `dotnet cake --target=Report` and open `reports/summary.md`.
 

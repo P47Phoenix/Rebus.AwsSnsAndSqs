@@ -37,8 +37,8 @@ namespace Rebus.AwsSnsAndSqs.Config
         public bool UseNativeDeferredMessages { get; set; }
 
         /// <summary>
-        ///     Called with the request before the transport creates an SQS queue (input, error or destination queue), so you
-        ///     can add attributes or tags such as <c>KmsMasterKeyId</c> or <c>MessageRetentionPeriod</c>.
+        ///     Called with the request before the transport creates an SQS queue (the input queue, the error queue, or one created through ITransport.CreateQueue), so you
+        ///     can add attributes or tags such as <c>KmsMasterKeyId</c> or <c>MessageRetentionPeriod</c>. Add to <see cref="CreateQueueRequest.Attributes" /> rather than replacing it.
         ///     <c>VisibilityTimeout</c> is already set. Only runs when the queue does not exist yet; existing queues are not
         ///     changed. Use <see cref="CreateQueueRequest.QueueName" /> to tell queues apart.
         /// </summary>

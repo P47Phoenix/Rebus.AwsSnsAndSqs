@@ -2,7 +2,7 @@
 
 * Targets netstandard2.0 and net10.0. net8.0 is dropped because .NET 8 is out of support; .NET 8 apps use the netstandard2.0 build. No API changes. Apps that target net8.0 may see the AWS SDK's System.IO.Hashing "doesn't support net8.0" warning (see the README).
 * `AmazonSnsAndSqsTransportOptions.PrepareCreateQueueRequest` / `PrepareCreateTopicRequest`: set attributes or tags (KMS, retention, ...) on the queues and topics the transport creates. Also works for the one-way client. Ported from #11 by @cesarturotz.
-* Security: the netstandard2.0 build depends on System.Text.Json 11.0.1, which fixes CVE-2026-128145 (GHSA-jhxf-6qff-p2jg, denial of service). AWSSDK.Core 4.1 and Rebus 8.11 pull in the affected 11.0.0. net10.0 apps use the framework copy: install the latest .NET 10 runtime.
+* Security: the netstandard2.0 build depends on System.Text.Json 11.0.1, which fixes CVE-2026-128145 (GHSA-jhxf-6qff-p2jg, denial of service). Rebus 8.11 pulls in the affected 11.0.0. net10.0 apps use the framework copy: install the latest .NET 10 runtime.
 
 # 8.0.x
 

@@ -104,9 +104,23 @@
                 await client.ChangeMessageVisibilityAsync(queueUrl, sqsMessage.ReceiptHandle, 0, CancellationToken.None);
             });
 
-            IAmazonMessageProcessor amazonMessageProcessor = _amazonMessageProcessorFactory.Create(sqsMessage);
+            TransportMessage transportMessage;
 
-            var transportMessage = amazonMessageProcessor.ProcessMessage();
+            try
+            {
+                IAmazonMessageProcessor amazonMessageProcessor = _amazonMessageProcessorFactory.Create(sqsMessage);
+
+                transportMessage = amazonMessageProcessor.ProcessMessage();
+            }
+            catch (Exception exception)
+            {
+                // the body is not a Rebus envelope (bad JSON, bad base64, missing headers, ...). Before 8.2 the exception
+                // escaped here, so Rebus never saw the message and SQS redelivered it forever. Hand it to Rebus without a
+                // message ID instead: Rebus moves such messages straight to the error queue and acks them.
+                m_log.Warn(exception, "Could not read SQS message {sqsMessageId} from {queueUrl}; passing it to Rebus without a message ID so that it is moved to the error queue", sqsMessage.MessageId, queueUrl);
+
+                return CreateUnreadableMessage(sqsMessage, exception);
+            }
 
             if (transportMessage.MessageIsExpired(_rebusTime, sqsMessage))
             {
@@ -120,6 +134,28 @@
 
             renewalTask.Start();
             return transportMessage;
+        }
+
+        /// <summary>Header on an unreadable message: why the SQS body could not be read.</summary>
+        internal const string ReadErrorHeader = "sqs-read-error";
+
+        /// <summary>Header on an unreadable message: the SQS message ID, for tracing.</summary>
+        internal const string SqsMessageIdHeader = "sqs-message-id";
+
+        /// <summary>
+        /// Wraps an SQS message whose body is not a Rebus envelope. It deliberately has no <see cref="Headers.MessageId" />:
+        /// Rebus passes messages without an ID straight to the error handler (no retries) and acks them, so the message
+        /// leaves the input queue and ends up in the error queue with its raw body.
+        /// </summary>
+        internal static TransportMessage CreateUnreadableMessage(Message sqsMessage, Exception exception)
+        {
+            var headers = new Dictionary<string, string>
+            {
+                [ReadErrorHeader] = $"{exception.GetType().Name}: {exception.Message}",
+                [SqsMessageIdHeader] = sqsMessage.MessageId ?? ""
+            };
+
+            return new TransportMessage(headers, System.Text.Encoding.UTF8.GetBytes(sqsMessage.Body ?? ""));
         }
 
         /// <summary>

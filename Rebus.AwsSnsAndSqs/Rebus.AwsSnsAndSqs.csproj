@@ -9,7 +9,7 @@
     <Configurations>Debug;Release;RelaseBuildLoadTest</Configurations>
 
     <!-- Single version source; CI overrides PackageVersion/Version via build.cake -->
-    <Version>8.1.0</Version>
+    <Version>8.2.0</Version>
 
     <PackageId>Rebus.AwsSnsAndSqs</PackageId>
     <Authors>Michael Connelly</Authors>

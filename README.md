@@ -111,7 +111,7 @@ Everything, including attribute based topics, works on every target framework. F
 * **Delivery count:** SQS' `ApproximateReceiveCount` is exposed as the `rbs2-delivery-count` header, so Rebus' retry counting survives restarts and works across instances.
 * **Failed handlers** make the message visible again immediately (Rebus 8 NACK), as in 6.x.
 * **`bus.Unsubscribe` now really removes the SNS subscription.** In 6.x it silently did nothing. If several instances share one input queue (competing consumers), they share one subscription: do not call `Unsubscribe` when a single instance shuts down, or every instance stops receiving the event.
-* **Messages that cannot be deserialized** never reach Rebus' retry/error queue handling and are redelivered indefinitely. Configure an SQS redrive policy (dead-letter queue) on your queues to catch them.
+* **Messages whose SQS body is not a Rebus envelope** (bad JSON, bad base64, an SNS notification with a bad Message) go to the error queue on the first receive, since 8.2. Their headers are `sqs-read-error` (the reason) and `sqs-message-id`, and the body is the raw SQS body. Before 8.2 they were redelivered indefinitely and needed an SQS redrive policy (dead-letter queue); a redrive policy is still a good safety net.
 * **SNS publishes happen immediately**, not when the handler's transaction commits (unchanged from 6.x): a handler that publishes and then fails publishes again on each retry.
 * `ISubscriptionStorage.GetSubscriberAddresses` returns `IReadOnlyList<string>` and `IErrorHandler.HandlePoisonMessage` takes an `ExceptionInfo`, following Rebus 8. This only matters if you call or implement them yourself.
 

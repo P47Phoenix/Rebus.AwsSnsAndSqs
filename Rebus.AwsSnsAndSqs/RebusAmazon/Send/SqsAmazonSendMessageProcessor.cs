@@ -58,15 +58,17 @@
 
             await Task.WhenAll(messagesByDestination.Select(async batch =>
             {
-                var entries = batch.Select(message =>
+                var entries = batch.Select((message, index) =>
                 {
                     var transportMessage = message.TransportMessage;
                     var headers = transportMessage.Headers;
-                    var messageId = headers[Headers.MessageId];
 
                     var sqsMessage = new AmazonTransportMessage(transportMessage.Headers, StringHelper.GetBody(transportMessage.Body));
 
-                    var entry = new SendMessageBatchRequestEntry(messageId, _amazonInternalSettings.MessageSerializer.Serialize(sqsMessage));
+                    // the batch entry ID only has to be unique within the request ([A-Za-z0-9_-], max 80): use the position,
+                    // so messages without a Rebus message ID (e.g. unreadable ones on their way to the error queue) and IDs
+                    // with other characters can be sent too
+                    var entry = new SendMessageBatchRequestEntry($"m{index}", _amazonInternalSettings.MessageSerializer.Serialize(sqsMessage));
 
                     var delaySeconds = GetDelaySeconds(headers);
 

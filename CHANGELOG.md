@@ -1,4 +1,9 @@
-﻿# 8.1.x
+﻿# 8.2.x
+
+* SQS messages whose body is not a Rebus envelope (bad JSON, bad base64, an SNS notification with a bad Message) go to the error queue on the first receive, with `sqs-read-error` and `sqs-message-id` headers and the raw body. Before, they were redelivered forever (#17).
+* SQS batch sends use positional entry IDs instead of the Rebus message ID, so messages without an ID (or with characters SQS does not allow in an entry ID) can be sent, e.g. to the error queue.
+
+# 8.1.x
 
 * Targets netstandard2.0 and net10.0. net8.0 is dropped because .NET 8 is out of support; .NET 8 apps use the netstandard2.0 build. No API changes. Apps that target net8.0 may see the AWS SDK's System.IO.Hashing "doesn't support net8.0" warning (see the README).
 * `AmazonSnsAndSqsTransportOptions.PrepareCreateQueueRequest` / `PrepareCreateTopicRequest`: set attributes or tags (KMS, retention, ...) on the queues and topics the transport creates. Also works for the one-way client. Ported from #11 by @cesarturotz.

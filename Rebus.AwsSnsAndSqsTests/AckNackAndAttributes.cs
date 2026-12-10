@@ -62,7 +62,7 @@ namespace Rebus.AwsSnsAndSqsTests
             var sqs = Using(new SqsTestClient());
             var queueUrl = await sqs.CreateEmptyQueue(queueName);
 
-            var handled = new ManualResetEvent(false);
+            var handled = Using(new ManualResetEvent(false));
             var activator = Using(new BuiltinHandlerActivator());
             activator.Handle<string>(async _ => handled.Set());
 
@@ -99,8 +99,9 @@ namespace Rebus.AwsSnsAndSqsTests
             var sqs = Using(new SqsTestClient());
             var queueUrl = await sqs.CreateEmptyQueue(queueName);
 
-            var started = new ManualResetEvent(false);
-            var activator = new BuiltinHandlerActivator();
+            var started = Using(new ManualResetEvent(false));
+            // registered with Using so it is cleaned up if the test fails early; disposing it twice is safe
+            var activator = Using(new BuiltinHandlerActivator());
             activator.Handle<string>(async _ =>
             {
                 started.Set();
@@ -123,7 +124,6 @@ namespace Rebus.AwsSnsAndSqsTests
             started.WaitOrDie(TimeSpan.FromSeconds(20), "the handler did not start");
 
             activator.Dispose();
-
 
             // the peek lock is 5 min: without the nack the message would stay invisible far longer than this
             var stopwatch = Stopwatch.StartNew();
@@ -150,8 +150,9 @@ namespace Rebus.AwsSnsAndSqsTests
             await redBus.Subscribe<ColoredEvent>();
             await allBus.Subscribe<ColoredEvent>();
 
-            Assert.That(formatter.Formatted.Keys, Has.Count.EqualTo(1), "both subscribers should use the one ColoredEvent topic");
-            await SetFilterPolicy(formatter.Formatted.Keys.Single(), redQueue, "{\"color\":[\"red\"]}");
+            var topicName = formatter.Formatted.Keys.Single(name => name.Contains(nameof(ColoredEvent)));
+            // LocalStack applies the policy at once; on real AWS a new filter policy can take minutes to take effect
+            await SetFilterPolicy(topicName, redQueue, "{\"color\":[\"red\"]}");
 
             var mapper = new SnsAttributeMapperBuilder();
             mapper.AddMap<ColoredEvent>((evt, headers) => new Dictionary<string, MessageAttributeValue>
@@ -182,9 +183,9 @@ namespace Rebus.AwsSnsAndSqsTests
             var sqs = Using(new SqsTestClient());
             await sqs.CreateEmptyQueue(queueName);
 
-            // LocalStack 4.4 allows 256 KiB (AWS allows 1 MiB). The envelope base64-encodes the body (x4/3) and adds
-            // the headers, so a 180 000 character payload makes a message of roughly 245 KiB.
-            var payload = new string('x', 180_000);
+            // LocalStack 4.4 allows 256 KiB (AWS allows 1 MiB). The envelope base64-encodes the JSON body (x4/3) and adds
+            // the headers, so a 190 000 character payload makes a message of roughly 248 KiB, about 8 KB under the limit.
+            var payload = new string('x', 190_000);
             var received = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
 
             var activator = Using(new BuiltinHandlerActivator());

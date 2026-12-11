@@ -36,22 +36,6 @@ namespace Rebus.AwsSnsAndSqsTests
             public string Text { get; set; }
         }
 
-        /// <summary>Unique topic names per test run, so subscriptions from earlier runs don't interfere.</summary>
-        private sealed class UniqueTopicFormatter : ITopicFormatter
-        {
-            private readonly ConventionBasedTopicFormatter _inner = new ConventionBasedTopicFormatter();
-            private readonly string _prefix = $"t{Guid.NewGuid():N}".Substring(0, 12);
-
-            /// <summary>Every topic name this formatter produced.</summary>
-            public ConcurrentDictionary<string, bool> Formatted { get; } = new ConcurrentDictionary<string, bool>();
-
-            public string FormatTopic(string topic)
-            {
-                var formatted = $"{_prefix}-{_inner.FormatTopic(topic)}";
-                Formatted[formatted] = true;
-                return formatted;
-            }
-        }
 
         private static string UniqueName(string name) => TestConfig.GetName($"{name}-{Guid.NewGuid():N}".Substring(0, name.Length + 9));
 
@@ -139,7 +123,7 @@ namespace Rebus.AwsSnsAndSqsTests
         {
             var redQueue = UniqueName("red");
             var allQueue = UniqueName("all");
-            var formatter = new UniqueTopicFormatter();
+            var formatter = new SnsTestHelpers.UniqueTopicFormatter();
 
             var red = new ConcurrentQueue<string>();
             var all = new ConcurrentQueue<string>();
@@ -150,9 +134,9 @@ namespace Rebus.AwsSnsAndSqsTests
             await redBus.Subscribe<ColoredEvent>();
             await allBus.Subscribe<ColoredEvent>();
 
-            var topicName = formatter.Formatted.Keys.Single(name => name.Contains(nameof(ColoredEvent)));
+            var topicName = formatter.TopicFor(nameof(ColoredEvent));
             // LocalStack applies the policy at once; on real AWS a new filter policy can take minutes to take effect
-            await SetFilterPolicy(topicName, redQueue, "{\"color\":[\"red\"]}");
+            await SnsTestHelpers.SetFilterPolicy(topicName, redQueue, "{\"color\":[\"red\"]}");
 
             var mapper = new SnsAttributeMapperBuilder();
             mapper.AddMap<ColoredEvent>((evt, headers) => new Dictionary<string, MessageAttributeValue>
@@ -220,26 +204,6 @@ namespace Rebus.AwsSnsAndSqsTests
             return (int.Parse(attributes.Attributes["ApproximateNumberOfMessages"]), int.Parse(attributes.Attributes["ApproximateNumberOfMessagesNotVisible"]));
         }
 
-        private static async Task SetFilterPolicy(string topicName, string queueName, string filterPolicy)
-        {
-            var region = AmazonSqsTransportFactory.ConnectionInfo.RegionEndpoint;
-
-            using (var sns = new AmazonSimpleNotificationServiceClient(new FailbackAmazonCredentialsFactory().Create(), new AmazonSimpleNotificationServiceConfig { RegionEndpoint = region }))
-            using (var sqs = new SqsTestClient())
-            {
-                var topic = await sns.FindTopicAsync(topicName);
-                Assert.That(topic, Is.Not.Null, $"topic {topicName} does not exist");
-
-                var queueUrl = (await sqs.Client.GetQueueUrlAsync(queueName)).QueueUrl;
-                var queueArn = (await sqs.Client.GetQueueAttributesAsync(queueUrl, new List<string> { "QueueArn" })).Attributes["QueueArn"];
-
-                var subscriptions = await sns.ListSubscriptionsByTopicAsync(topic.TopicArn);
-                var subscription = subscriptions.Subscriptions?.SingleOrDefault(s => s.Endpoint == queueArn);
-                Assert.That(subscription, Is.Not.Null, $"no subscription from {queueName} to {topicName}");
-
-                await sns.SetSubscriptionAttributesAsync(subscription.SubscriptionArn, "FilterPolicy", filterPolicy);
-            }
-        }
 
         private static async Task WaitUntil(Func<bool> condition, TimeSpan timeout, string message)
         {

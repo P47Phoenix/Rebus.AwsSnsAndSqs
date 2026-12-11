@@ -51,6 +51,12 @@ namespace Rebus.AwsSnsAndSqs.RebusAmazon.Send
 
                 context.Load<ITransactionContext>().Items.AddOrUpdate(SnsAttributeKey, s => attributes, (s, o) => attributes);
             }
+            else
+            {
+                // no mapper for this type: don't let it inherit the attributes of an earlier message in the same
+                // transaction (e.g. a handler that publishes a mapped and then an unmapped event)
+                context.Load<ITransactionContext>().Items.TryRemove(SnsAttributeKey, out _);
+            }
 
             await next();
         }

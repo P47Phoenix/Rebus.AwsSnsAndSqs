@@ -51,5 +51,19 @@ namespace Rebus.AwsSnsAndSqs.Config
         ///     topics are not changed. Use <see cref="CreateTopicRequest.Name" /> to tell topics apart.
         /// </summary>
         public Action<CreateTopicRequest> PrepareCreateTopicRequest { get; set; }
+
+        /// <summary>
+        ///     When <c>true</c>, SNS publishes made inside a handler are sent when the handler's transaction commits, like
+        ///     SQS sends: a handler that publishes and then throws publishes nothing, and its retry publishes again.
+        ///     Publishing is still at-least-once: the publishes of one commit are sent one by one, so if one of them (or an
+        ///     SQS send in the same commit) fails, the message is retried and events already published go out again. With
+        ///     second-level retries, the publishes of the last failed attempt are sent together with the IFailed&lt;T&gt;
+        ///     dispatch (SQS sends behave the same way).
+        ///     Inside a <c>RebusTransactionScope</c> publishes are sent when the scope completes; with no scope
+        ///     <see cref="IBus.Publish" /> publishes before it returns.
+        ///     Defaults to <c>false</c>: publishes go out immediately, as in all earlier versions, so a handler that
+        ///     publishes and then fails publishes once per attempt.
+        /// </summary>
+        public bool PublishOnCommit { get; set; }
     }
 }

@@ -112,7 +112,7 @@ Everything, including attribute based topics, works on every target framework. F
 * **Failed handlers** make the message visible again immediately (Rebus 8 NACK), as in 6.x.
 * **`bus.Unsubscribe` now really removes the SNS subscription.** In 6.x it silently did nothing. If several instances share one input queue (competing consumers), they share one subscription: do not call `Unsubscribe` when a single instance shuts down, or every instance stops receiving the event.
 * **Messages whose SQS body is not a Rebus envelope** (bad JSON, bad base64, an SNS notification with a bad Message) go to the error queue on the first receive, since 8.2. Their headers are `sqs-read-error` (the reason) and `sqs-message-id`, and the body is the raw SQS body. Before 8.2 they were redelivered indefinitely and needed an SQS redrive policy (dead-letter queue); a redrive policy is still a good safety net.
-* **SNS publishes happen immediately**, not when the handler's transaction commits (unchanged from 6.x): a handler that publishes and then fails publishes again on each retry.
+* **SNS publishes happen immediately** by default, not when the handler's transaction commits (unchanged from 6.x): a handler that publishes and then fails publishes again on each retry. Since 8.2 you can opt in to publishing on commit, see [Publishing when the handler commits](#publishing-when-the-handler-commits).
 * `ISubscriptionStorage.GetSubscriberAddresses` returns `IReadOnlyList<string>` and `IErrorHandler.HandlePoisonMessage` takes an `ExceptionInfo`, following Rebus 8. This only matters if you call or implement them yourself.
 
 ## Custom endpoints (LocalStack, VPC endpoints, ...)
@@ -156,6 +156,21 @@ t.UseAmazonSnsAndSqs(workerQueueAddress: queueName, amazonSnsAndSqsTransportOpti
 * FIFO queues and topics are not supported by the transport, because it never sets `MessageGroupId`. Don't set `FifoQueue` / `FifoTopic`.
 * A queue hook that throws makes the bus fail to start. A topic hook that throws fails the first publish or subscribe for that topic, and the next call retries. Topic hooks can run concurrently for different topics, so keep them thread-safe.
 
+
+## Publishing when the handler commits
+
+SQS sends from a handler are sent when the handler's transaction commits. By default SNS publishes go out straight away, so a handler that publishes and then throws has already published, and each retry publishes again. Since 8.2 you can make publishes wait for the commit too:
+
+```csharp
+t.UseAmazonSnsAndSqs(
+    workerQueueAddress: queueName,
+    amazonSnsAndSqsTransportOptions: new AmazonSnsAndSqsTransportOptions { PublishOnCommit = true });
+```
+
+* A handler that publishes and then fails publishes nothing; only the attempt that succeeds publishes.
+* Outside a handler, `bus.Publish` still publishes before it returns.
+* Each publish keeps the SNS attributes it was mapped with, even though it is sent later.
+* It is off by default because it changes when subscribers see events. It may become the default in a future major version.
 
 ## Contract based pubsub
 

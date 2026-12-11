@@ -8,7 +8,7 @@ using Rebus.Transport;
 
 namespace Rebus.AwsSnsAndSqsTests.Bugs
 {
-    [TestFixture]
+    [TestFixture, Category(Category.AmazonSqs)]
     public class CanSendMoreThan10MessagesInABatch : SqsFixtureBase
     {
         private AmazonSqsTransport _transport;

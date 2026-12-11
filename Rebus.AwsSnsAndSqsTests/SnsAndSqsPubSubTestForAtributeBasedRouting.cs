@@ -15,7 +15,7 @@ using Rebus.Tests.Contracts.Extensions;
 namespace Rebus.AwsSnsAndSqsTests
 {
     [TestFixture]
-    [Category("snsAndSqsPubSub")]
+    [Category(Category.AmazonSqs)]
     public class SnsAndSqsPubSubTestForAtributeBasedRouting : FixtureBase
     {
         private readonly string _publisherQueueName = TestConfig.GetName("attr-publisher");

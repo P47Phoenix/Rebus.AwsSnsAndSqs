@@ -24,6 +24,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Rebus.AwsSnsAndSqs\Rebus.AwsSnsAndSqs.csproj" />
+    <!-- instruments Rebus.NewRelicApi for coverage (coverage.runsettings); Cake packs only Rebus.AwsSnsAndSqs -->
+    <ProjectReference Include="..\Rebus.NewRelic\Rebus.NewRelicApi.csproj" />
   </ItemGroup>
 
 </Project>

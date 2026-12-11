@@ -92,11 +92,24 @@
                         continue;
                     }
 
-                    var failed = response.Failed.Select(f => new AmazonSQSException($"Failed {f.Message} with Id={f.Id}, Code={f.Code}, SenderFault={f.SenderFault}"));
+                    var failed = response.Failed.Select(f => new AmazonSQSException($"Failed {f.Message} with Id={f.Id} (Rebus message ID {RebusMessageId(batch, f.Id)}), Code={f.Code}, SenderFault={f.SenderFault}"));
 
                     throw new AggregateException(failed);
                 }
             }));
+        }
+
+        /// <summary>Maps a positional batch entry ID (m0, m1, ...) back to the Rebus message ID, for error messages.</summary>
+        private static string RebusMessageId(IEnumerable<AmazonOutgoingMessage> batch, string entryId)
+        {
+            if (entryId == null || !entryId.StartsWith("m", StringComparison.Ordinal) || !int.TryParse(entryId.Substring(1), out var index))
+            {
+                return "unknown";
+            }
+
+            var message = batch.ElementAtOrDefault(index);
+
+            return message?.TransportMessage.Headers.TryGetValue(Headers.MessageId, out var messageId) == true ? messageId : "none";
         }
 
         private int? GetDelaySeconds(IReadOnlyDictionary<string, string> headers)

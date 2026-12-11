@@ -31,6 +31,7 @@ namespace Rebus.AwsSnsAndSqsTests
             new object[] { "null envelope", "null" },
             new object[] { "envelope with bad base64", "{\"headers\":{\"rbs2-msg-id\":\"x\"},\"body\":\"!!!not base64!!!\"}" },
             new object[] { "sns notification with bad message", "{\"Type\":\"Notification\",\"Message\":\"%%%\"}" },
+            new object[] { "envelope with bad time-to-be-received", "{\"headers\":{\"rbs2-msg-id\":\"x\",\"rbs2-time-to-be-received\":\"garbage\"},\"body\":\"aGk=\"}" },
         };
 
         [TestCaseSource(nameof(Bodies))]
@@ -71,17 +72,33 @@ namespace Rebus.AwsSnsAndSqsTests
             Assert.That(deadBody, Is.EqualTo(body), "the raw SQS body should be kept");
             Assert.That(handled, Is.False);
 
-            // acked: gone from the input queue, not just invisible
-            var attributes = await sqs.Client.GetQueueAttributesAsync(queueUrl, new List<string> { "ApproximateNumberOfMessages", "ApproximateNumberOfMessagesNotVisible" });
-            Assert.That(attributes.Attributes["ApproximateNumberOfMessages"], Is.EqualTo("0"));
-            Assert.That(attributes.Attributes["ApproximateNumberOfMessagesNotVisible"], Is.EqualTo("0"));
+            // acked: gone from the input queue, not just invisible. The delete runs when the transaction context
+            // completes, just after the error queue send, so poll for it
+            var counts = (visible: "?", inFlight: "?");
+            var deleteWatch = Stopwatch.StartNew();
+
+            while (deleteWatch.Elapsed < TimeSpan.FromSeconds(10))
+            {
+                var attributes = await sqs.Client.GetQueueAttributesAsync(queueUrl, new List<string> { "ApproximateNumberOfMessages", "ApproximateNumberOfMessagesNotVisible" });
+                counts = (attributes.Attributes["ApproximateNumberOfMessages"], attributes.Attributes["ApproximateNumberOfMessagesNotVisible"]);
+
+                if (counts.visible == "0" && counts.inFlight == "0")
+                {
+                    break;
+                }
+
+                await Task.Delay(250);
+            }
+
+            Assert.That(counts, Is.EqualTo(("0", "0")), "the input queue should hold no visible and no in-flight messages");
         }
 
         [Test]
         public async Task ReadableEnvelopeWithoutMessageIdGoesToTheErrorQueue()
         {
             // a valid envelope without headers is readable, so it is not an "unreadable" message: Rebus itself
-            // dead-letters it straight away because it has no rbs2-msg-id (this already worked before #17)
+            // dead-letters it straight away because it has no rbs2-msg-id. Before 8.2 the error queue send then failed
+            // (the SQS batch entry ID was the Rebus message ID), so this also covers the positional batch entry IDs
             var suffix = Guid.NewGuid().ToString("N").Substring(0, 8);
             var queueName = TestConfig.GetName($"no-id-{suffix}");
             var errorQueueName = TestConfig.GetName($"no-id-error-{suffix}");

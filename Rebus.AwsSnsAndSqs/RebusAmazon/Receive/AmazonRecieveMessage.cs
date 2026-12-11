@@ -105,16 +105,20 @@
             });
 
             TransportMessage transportMessage;
+            bool isExpired;
 
             try
             {
                 IAmazonMessageProcessor amazonMessageProcessor = _amazonMessageProcessorFactory.Create(sqsMessage);
 
                 transportMessage = amazonMessageProcessor.ProcessMessage();
+
+                // inside the try: malformed time headers (rbs2-senttime, rbs2-time-to-be-received) throw here too
+                isExpired = transportMessage.MessageIsExpired(_rebusTime, sqsMessage);
             }
             catch (Exception exception)
             {
-                // the body is not a Rebus envelope (bad JSON, bad base64, missing headers, ...). Before 8.2 the exception
+                // the body is not a Rebus envelope (bad JSON, bad base64, bad time headers, ...). Before 8.2 the exception
                 // escaped here, so Rebus never saw the message and SQS redelivered it forever. Hand it to Rebus without a
                 // message ID instead: Rebus moves such messages straight to the error queue and acks them.
                 m_log.Warn(exception, "Could not read SQS message {sqsMessageId} from {queueUrl}; passing it to Rebus without a message ID so that it is moved to the error queue", sqsMessage.MessageId, queueUrl);
@@ -122,7 +126,7 @@
                 return CreateUnreadableMessage(sqsMessage, exception);
             }
 
-            if (transportMessage.MessageIsExpired(_rebusTime, sqsMessage))
+            if (isExpired)
             {
                 settled = true;
                 // if the message is expired , we don't want to pass on the cancellation token

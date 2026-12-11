@@ -11,8 +11,6 @@
 
     internal class SnsAmazonSendMessageProcessor : IAmazonSendMessageProcessor
     {
-        private const string PendingPublishesKey = "sns-pending-publishes";
-
         private readonly string _destinationAddress;
         private readonly IAmazonInternalSettings _amazonInternalSettings;
 
@@ -34,7 +32,7 @@
                 return;
             }
 
-            var pending = context.GetOrAdd(PendingPublishesKey, () =>
+            var pending = context.GetOrAdd(AmazonConstaints.SnsPendingPublishesKey, () =>
             {
                 var publishes = new ConcurrentQueue<PublishRequest>();
 

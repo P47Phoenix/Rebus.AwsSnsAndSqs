@@ -1,7 +1,9 @@
 ﻿# 8.2.x
 
 * SQS messages whose body is not a Rebus envelope (bad JSON, bad base64, an SNS notification with a bad Message) go to the error queue on the first receive, with `sqs-read-error` and `sqs-message-id` headers and the raw body. Before, they were redelivered forever (#17).
-* `AmazonSnsAndSqsTransportOptions.PublishOnCommit` (default `false`): SNS publishes from a handler are sent when its transaction commits, like SQS sends, so a handler that throws publishes nothing (#16). Still at-least-once: see the README for commit failures, second-level retries and `RebusTransactionScope`.
+* `AmazonSnsAndSqsTransportOptions.PublishOnCommit` (default `false`): SNS publishes from a handler are sent when its transaction commits, like SQS sends, so a handler that throws publishes nothing (#16). Still at-least-once: see the README for commit failures and `RebusTransactionScope`.
+* Fixed (after 8.2.48): with `ErrorHandlerMode.NextDelivery`, or a custom `IErrorHandler` that sends through the receive transaction, dead-lettered messages were deleted without reaching the error queue. The transport now runs the error handler in its own transaction.
+* Fixed (after 8.2.48): with second-level retries, the SQS sends and SNS publishes buffered by the failed attempt went out along with the `IFailed<T>` dispatch. They are now dropped, as Rebus does for its own transports.
 * Fixed: a message type without an SNS attribute mapper published in the same transaction after a mapped one inherited the mapped one's SNS attributes.
 * SQS batch sends use positional entry IDs instead of the Rebus message ID, so messages without an ID (or with characters SQS does not allow in an entry ID) can be sent, e.g. to the error queue.
 

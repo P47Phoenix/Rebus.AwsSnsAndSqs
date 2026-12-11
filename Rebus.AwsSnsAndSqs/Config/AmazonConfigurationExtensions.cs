@@ -6,6 +6,8 @@ using Rebus.AwsSnsAndSqs.RebusAmazon;
 using Rebus.Config;
 using Rebus.Pipeline;
 using Rebus.Pipeline.Receive;
+using Rebus.Retry;
+using Rebus.AwsSnsAndSqs.RebusAmazon.Receive;
 using Rebus.Subscriptions;
 using Rebus.Timeouts;
 using Rebus.Transport;
@@ -50,6 +52,13 @@ namespace Rebus.AwsSnsAndSqs.Config
             configurer.Register(c => c.Get<IAmazonSQSTransportFactory>().Create());
 
             configurer.OtherService<ISubscriptionStorage>().Register(c => c.Get<IAmazonSQSTransportFactory>().Create());
+
+            // forward poison messages in their own transaction, so the forward is sent whatever result Rebus sets on the
+            // receive transaction (in NextDelivery mode and for messages without an ID it acks without committing)
+            configurer.OtherService<IErrorHandler>().Decorate(c => new OwnTransactionErrorHandler(c.Get<IErrorHandler>()));
+
+            // second-level retries dispatch IFailed<T> in the same transaction: drop what the failed attempt buffered
+            configurer.OtherService<IPipeline>().Decorate(p => new DiscardFailedAttemptPipeline(p.Get<IPipeline>()));
 
             var snsAttributeMappers = snsAttributeMapperBuilder.GetSnsAttributeMaping();
 

@@ -3,13 +3,28 @@
 on:
   push:
     branches: [ master ]
+    # every master push publishes a NuGet version (publish/release require event 'push'), so merges that
+    # touch only non-shipped files skip the push run. README.md and LICENSE.md are packed: never ignore them.
+    paths-ignore:
+      - 'Rebus.AwsSnsAndSqsTests/**'
+      - '**/*.runsettings'
+      - 'CONTRIBUTE.md'
+      - 'CLAUDE.md'
+      - 'CHANGELOG.md'
+      - 'FullExample.md'
+      - 'LoadResults.md'
+      - 'PERMISSIONS.md'
+      - '.github/ISSUE_TEMPLATE/**'
   pull_request:
     branches: [ master ]
+  # manual re-verification of master (e.g. after a paths-ignored merge); cannot publish or release
+  workflow_dispatch:
 
 # a newer push to the same PR cancels the older run, so a stale run can't overwrite the sticky comment;
-# master runs are never cancelled (each one publishes a version)
+# master runs are never cancelled (each one publishes a version).
+# Manual runs get their own group so a pending dispatch can't displace a pending master push run.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && 'dispatch' || 'auto' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:

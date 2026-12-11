@@ -58,15 +58,17 @@
 
             await Task.WhenAll(messagesByDestination.Select(async batch =>
             {
-                var entries = batch.Select(message =>
+                var entries = batch.Select((message, index) =>
                 {
                     var transportMessage = message.TransportMessage;
                     var headers = transportMessage.Headers;
-                    var messageId = headers[Headers.MessageId];
 
                     var sqsMessage = new AmazonTransportMessage(transportMessage.Headers, StringHelper.GetBody(transportMessage.Body));
 
-                    var entry = new SendMessageBatchRequestEntry(messageId, _amazonInternalSettings.MessageSerializer.Serialize(sqsMessage));
+                    // the batch entry ID only has to be unique within the request ([A-Za-z0-9_-], max 80): use the position,
+                    // so messages without a Rebus message ID (e.g. unreadable ones on their way to the error queue) and IDs
+                    // with other characters can be sent too
+                    var entry = new SendMessageBatchRequestEntry($"m{index}", _amazonInternalSettings.MessageSerializer.Serialize(sqsMessage));
 
                     var delaySeconds = GetDelaySeconds(headers);
 
@@ -90,11 +92,24 @@
                         continue;
                     }
 
-                    var failed = response.Failed.Select(f => new AmazonSQSException($"Failed {f.Message} with Id={f.Id}, Code={f.Code}, SenderFault={f.SenderFault}"));
+                    var failed = response.Failed.Select(f => new AmazonSQSException($"Failed {f.Message} with Id={f.Id} (Rebus message ID {RebusMessageId(batch, f.Id)}), Code={f.Code}, SenderFault={f.SenderFault}"));
 
                     throw new AggregateException(failed);
                 }
             }));
+        }
+
+        /// <summary>Maps a positional batch entry ID (m0, m1, ...) back to the Rebus message ID, for error messages.</summary>
+        private static string RebusMessageId(IEnumerable<AmazonOutgoingMessage> batch, string entryId)
+        {
+            if (entryId == null || !entryId.StartsWith("m", StringComparison.Ordinal) || !int.TryParse(entryId.Substring(1), out var index))
+            {
+                return "unknown";
+            }
+
+            var message = batch.ElementAtOrDefault(index);
+
+            return message?.TransportMessage.Headers.TryGetValue(Headers.MessageId, out var messageId) == true ? messageId : "none";
         }
 
         private int? GetDelaySeconds(IReadOnlyDictionary<string, string> headers)

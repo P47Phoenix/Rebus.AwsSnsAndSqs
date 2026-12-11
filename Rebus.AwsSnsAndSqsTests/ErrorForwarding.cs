@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -44,7 +44,8 @@ namespace Rebus.AwsSnsAndSqsTests
             var errorQueueName = UniqueName("nd-fail-error");
             var sqs = Using(new SqsTestClient());
             var queueUrl = await sqs.CreateEmptyQueue(queueName);
-            var errorQueueUrl = await sqs.CreateEmptyQueue(errorQueueName);
+            // the error queue is deliberately not created here: the bus must create it at startup (the dead-letter
+            // handler is IInitializable, and it is now wrapped in OwnTransactionErrorHandler)
 
             var attempts = 0;
             var activator = Using(new BuiltinHandlerActivator());
@@ -58,6 +59,8 @@ namespace Rebus.AwsSnsAndSqsTests
                 .Transport(t => t.UseAmazonSnsAndSqs(workerQueueAddress: queueName))
                 .Options(o => o.RetryStrategy(errorQueueName: errorQueueName, maxDeliveryAttempts: 2, errorHandlerMode: ErrorHandlerMode.NextDelivery))
                 .Start();
+
+            var errorQueueUrl = (await sqs.Client.GetQueueUrlAsync(errorQueueName)).QueueUrl;
 
             await activator.Bus.SendLocal(new DoWork { Id = "nd" });
 
@@ -123,6 +126,7 @@ namespace Rebus.AwsSnsAndSqsTests
             worker.Handle<IFailed<DoWork>>(async (bus, failed) =>
             {
                 await bus.Advanced.Routing.Send(sinkQueue, "from IFailed");
+                await bus.Publish(new WorkDone { Id = "from IFailed" });
                 failedHandled.TrySetResult(true);
             });
 
@@ -136,16 +140,16 @@ namespace Rebus.AwsSnsAndSqsTests
             Assert.That(await Task.WhenAny(failedHandled.Task, Task.Delay(TimeSpan.FromSeconds(20))), Is.SameAs(failedHandled.Task), "IFailed<DoWork> was not dispatched");
 
             var stopwatch = Stopwatch.StartNew();
-            while (sunk.Count < 1 && stopwatch.Elapsed < TimeSpan.FromSeconds(20))
+            while ((sunk.Count < 1 || events.Count < 1) && stopwatch.Elapsed < TimeSpan.FromSeconds(20))
             {
                 await Task.Delay(100);
             }
 
             // give the failed attempt's messages time to arrive, if they were (wrongly) sent
-            await Task.Delay(TimeSpan.FromSeconds(3));
+            await Task.Delay(TimeSpan.FromSeconds(5));
 
             Assert.That(sunk, Is.EqualTo(new[] { "from IFailed" }), "only the IFailed handler's send may go out");
-            Assert.That(events, Is.Empty, "the failed attempt's publish must not go out");
+            Assert.That(events, Is.EqualTo(new[] { "from IFailed" }), "only the IFailed handler's publish may go out");
         }
 
         private static async Task AssertQueueEmpty(SqsTestClient sqs, string queueUrl)

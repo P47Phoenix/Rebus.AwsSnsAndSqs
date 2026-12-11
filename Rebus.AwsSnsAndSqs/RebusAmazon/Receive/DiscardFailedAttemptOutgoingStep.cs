@@ -1,4 +1,4 @@
-namespace Rebus.AwsSnsAndSqs.RebusAmazon.Receive
+﻿namespace Rebus.AwsSnsAndSqs.RebusAmazon.Receive
 {
     using System;
     using System.Collections.Concurrent;
@@ -35,6 +35,10 @@ namespace Rebus.AwsSnsAndSqs.RebusAmazon.Receive
                 while (queue.TryDequeue(out _))
                 {
                 }
+
+                // also forget the queue: if the failed attempt's commit already ran (and failed), its OnCommit callback is
+                // gone, so the IFailed<T> handler's messages need a fresh queue that registers a new OnCommit
+                transactionContext.Items.TryRemove(key, out _);
             }
         }
     }

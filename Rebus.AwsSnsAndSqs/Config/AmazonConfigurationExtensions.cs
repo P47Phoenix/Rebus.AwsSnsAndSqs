@@ -55,7 +55,7 @@ namespace Rebus.AwsSnsAndSqs.Config
 
             // forward poison messages in their own transaction, so the forward is sent whatever result Rebus sets on the
             // receive transaction (in NextDelivery mode and for messages without an ID it acks without committing)
-            configurer.OtherService<IErrorHandler>().Decorate(c => new OwnTransactionErrorHandler(c.Get<IErrorHandler>()));
+            configurer.OtherService<IErrorHandler>().Decorate(c => new OwnTransactionErrorHandler(c.Get<IErrorHandler>(), c.Get<Rebus.Retry.Simple.RetryStrategySettings>(), c.Get<Rebus.Logging.IRebusLoggerFactory>()));
 
             // second-level retries dispatch IFailed<T> in the same transaction: drop what the failed attempt buffered
             configurer.OtherService<IPipeline>().Decorate(p => new DiscardFailedAttemptPipeline(p.Get<IPipeline>()));

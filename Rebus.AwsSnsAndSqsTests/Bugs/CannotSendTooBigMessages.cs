@@ -14,7 +14,7 @@ using Rebus.Tests.Contracts;
 
 namespace Rebus.AwsSnsAndSqsTests.Bugs
 {
-    [TestFixture]
+    [TestFixture, Category(Category.AmazonSqs)]
     public class CannotSendTooBigMessages : SqsFixtureBase
     {
         private string _queueName;

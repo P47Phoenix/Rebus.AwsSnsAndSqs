@@ -5,7 +5,7 @@ using Rebus.AwsSnsAndSqs.RebusAmazon;
 
 namespace Rebus.AwsSnsAndSqsTests.Unit
 {
-    [TestFixture]
+    [TestFixture, Category(Category.Unit)]
     public class SqsQueuePolicyTests
     {
         private const string QueueArn = "arn:aws:sqs:us-west-2:123456789012:my-queue";

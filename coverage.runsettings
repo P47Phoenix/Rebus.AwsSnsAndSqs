@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Coverage scope for both test runs (build.cake Test: unit tier and full run; Tier-1 command in CONTRIBUTE.md).
+     Read by the coverlet.collector data collector ("XPlat Code Coverage"). See issue #27, section 3. -->
+<RunSettings>
+  <DataCollectionRunSettings>
+    <DataCollectors>
+      <DataCollector friendlyName="XPlat Code Coverage">
+        <Configuration>
+          <Format>cobertura</Format>
+          <Include>[Rebus.AwsSnsAndSqs]*,[Rebus.NewRelicApi]*</Include>
+          <ExcludeByFile>**/GlobalSuppressions.cs,**/VinEventMessage.cs</ExcludeByFile>
+        </Configuration>
+      </DataCollector>
+    </DataCollectors>
+  </DataCollectionRunSettings>
+</RunSettings>

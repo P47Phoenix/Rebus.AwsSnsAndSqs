@@ -52,7 +52,31 @@ The Major version should match the major version of rebus being used.
 ## Testing changes
 Testing is done using NUnit with Rebus.Tests.Contracts providing supporting mocks, fakes and transport contract tests.
 
-You need the .NET 10 SDK. The tests are integration tests: they need SQS and SNS.
+You need the .NET 10 SDK. Most tests are integration tests: they need SQS and SNS.
+
+### Test tiers
+
+| Tier | Category | Needs | Runs in |
+|---|---|---|---|
+| 1, unit | `[Category(Category.Unit)]` | nothing: no Docker, no network, no credentials | Cake `Test` first, in its own process with the AWS variables removed (`test-results-unit/`) |
+| 2, integration | `Category.AmazonSqs` (LocalStack) or `Category.Integration` (in-memory bus) | LocalStack for `AmazonSqs` | Cake `Test` full run (`test-results/`) |
+| 3, real AWS | same tests, `AWS_ENDPOINT_URL` unset | AWS credentials | manually only |
+
+Tests that change the process environment carry both `Category.Unit` and `Category.ProcessEnv`. They run in the unit tier only, because the full run uses `Category!=ProcessEnv`. Cake `CoverageTable` writes `test-results-unit/coverage-per-file.md`, the per-file line coverage of the full run and of the unit tier (also in the CI job summary).
+
+Tier 1 needs no Docker and no credentials. Run it from the repo root in a fresh shell:
+
+```bash
+# bash (Linux/macOS)
+env -u AWS_ENDPOINT_URL -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u AWS_PROFILE AWS_EC2_METADATA_DISABLED=true dotnet test Rebus.AwsSnsAndSqsTests/Rebus.AwsSnsAndSqsTests.csproj -c Release --filter "Category=Unit" --settings coverage.runsettings --collect:"XPlat Code Coverage"
+```
+
+```powershell
+# PowerShell (edits the session environment, so use a fresh shell)
+'AWS_ENDPOINT_URL','AWS_ACCESS_KEY_ID','AWS_SECRET_ACCESS_KEY','AWS_PROFILE' | ForEach-Object { Remove-Item "Env:$_" -ErrorAction SilentlyContinue }; $env:AWS_EC2_METADATA_DISABLED='true'; dotnet test Rebus.AwsSnsAndSqsTests/Rebus.AwsSnsAndSqsTests.csproj -c Release --filter "Category=Unit" --settings coverage.runsettings --collect:"XPlat Code Coverage"
+```
+
+`dotnet cake --target=Test` runs the same unit tier on any OS, with the variables removed in-process, and then the full run, which needs LocalStack.
 
 ### Against LocalStack (what CI does)
 
@@ -64,7 +88,8 @@ export AWS_ENDPOINT_URL=http://localhost:4566 AWS_ACCESS_KEY_ID=test AWS_SECRET_
 # PowerShell
 $env:AWS_ENDPOINT_URL="http://localhost:4566"; $env:AWS_ACCESS_KEY_ID="test"; $env:AWS_SECRET_ACCESS_KEY="test"
 
-dotnet test Rebus.AwsSnsAndSqsTests
+# Category!=ProcessEnv: environment-mutating tests run only in the isolated unit tier (Tier-1 command above)
+dotnet test Rebus.AwsSnsAndSqsTests --filter "Category!=ProcessEnv"
 ```
 
 ### Against real AWS
@@ -90,7 +115,7 @@ using Rebus.Tests.Contracts.Extensions;
 
 namespace Rebus.AwsSnsAndSqsTests
 {
-    [TestFixture, Category("snsAndSqsPubSub")]
+    [TestFixture, Category(Category.AmazonSqs)]
     public class SnsAndSqsPubSubTest : FixtureBase
     {
         readonly string _publisherQueueName = TestConfig.GetName("publisher");

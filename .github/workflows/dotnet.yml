@@ -68,6 +68,13 @@ jobs:
       with:
         name: test-results
         path: test-results
+    # unit tier (build.cake Test runs it before the full run): trx, cobertura and coverage-per-file.md
+    - name: Upload unit-tier results
+      if: always()
+      uses: actions/upload-artifact@v7
+      with:
+        name: test-results-unit
+        path: test-results-unit
     - name: Upload package artifact
       uses: actions/upload-artifact@v7
       with:

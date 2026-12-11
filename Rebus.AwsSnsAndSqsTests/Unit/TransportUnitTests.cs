@@ -9,7 +9,7 @@ using Rebus.Messages;
 namespace Rebus.AwsSnsAndSqsTests.Unit
 {
     /// <summary>Pure unit tests: no AWS or LocalStack needed.</summary>
-    [TestFixture]
+    [TestFixture, Category(Category.Unit)]
     public class TransportUnitTests
     {
         [TestCase("arn:aws:sqs:us-west-2:123456789012:my-queue", "us-west-2", "123456789012", "my-queue")]

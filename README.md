@@ -168,7 +168,7 @@ t.UseAmazonSnsAndSqs(
     amazonSnsAndSqsTransportOptions: new AmazonSnsAndSqsTransportOptions { PublishOnCommit = true });
 ```
 
-* A handler that publishes and then throws publishes nothing; only the attempt that succeeds publishes.
+* A handler that publishes and then throws publishes nothing.
 * It is still at-least-once: the publishes of a commit are sent one by one, so if one of them (or an SQS send in the same commit) fails, the message is retried and the events already published are published again.
 * With second-level retries, the publishes of the last failed attempt go out together with the `IFailed<T>` dispatch, as SQS sends already do.
 * Inside a `RebusTransactionScope`, publishes are sent when the scope completes (and dropped if it doesn't). Outside a handler and without a scope, `bus.Publish` publishes before it returns.

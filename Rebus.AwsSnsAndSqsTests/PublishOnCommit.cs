@@ -89,7 +89,7 @@ namespace Rebus.AwsSnsAndSqsTests
         }
 
         [Test]
-        public async Task PublishOutsideAHandlerIsSentBeforePublishReturns()
+        public async Task PublishOutsideAHandlerIsDelivered()
         {
             var formatter = new SnsTestHelpers.UniqueTopicFormatter();
             var events = new ConcurrentQueue<string>();
